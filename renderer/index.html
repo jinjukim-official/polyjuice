@@ -238,10 +238,6 @@ textarea.summary { width: 100%; max-height: none; height: 600px; font-family: in
     <div id="page-convert" class="page active">
       <h3>스타일 적용하기</h3>
 
-      <button class="btn btn-capture" onclick="captureTarget='convert'; window.geulfit.captureSelection()">
-        선택한 글 가져오기
-      </button>
-
       <label>적용할 스타일</label>
       <select id="profileSelect" onchange="onConvertProfileChange()"></select>
 
@@ -252,9 +248,10 @@ textarea.summary { width: 100%; max-height: none; height: 600px; font-family: in
       </div>
 
       <label>바꿀 글</label>
-      <textarea id="convertInput" rows="10" placeholder="바꿀 글을 붙여넣거나 위 버튼으로 가져오세요."></textarea>
+      <textarea id="convertInput" rows="10" placeholder="바꿀 글을 붙여넣거나 아래 버튼으로 가져오세요."></textarea>
 
       <div class="row" style="margin-top:16px;">
+        <button class="btn btn-ghost" onclick="captureTarget='convert'; window.geulfit.captureSelection()">선택한 글 가져오기</button>
         <button class="btn btn-primary" id="convertRunBtn" onclick="runConvert()">스타일 적용하기</button>
         <button class="btn btn-ghost" id="convertCancelBtn" onclick="cancelConvert()" style="display:none;">중단</button>
       </div>
@@ -285,15 +282,19 @@ textarea.summary { width: 100%; max-height: none; height: 600px; font-family: in
       <input type="text" id="learnName" value="새 스타일" />
 
       <label>참고할 글</label>
-      <textarea id="learnInput" rows="12" placeholder="스타일을 배우고 싶은 글을 붙여넣으세요. 여러 문단을 넣을수록 더 정확해요."></textarea>
+      <textarea id="learnInput" rows="6" placeholder="스타일을 배우고 싶은 글을 붙여넣으세요. 여러 문단을 넣을수록 더 정확해요."></textarea>
 
       <button class="btn btn-capture" onclick="captureTarget='learn'; window.geulfit.captureSelection()" style="margin-top:10px;">
         선택한 글로 스타일 만들기
       </button>
 
-      <label>참고 자료<span class="help" data-tip="같은 스타일로 쓴 글 2~5개, 총 3,000~10,000자 정도가 가장 좋아요. 글이 1개라면 1,500자 이상을 추천해요. 서로 다른 스타일의 글을 섞으면 정확도가 낮아질 수 있어요.
+      <div style="display:flex;align-items:center;margin:24px 0 6px;">
+        <label style="margin:0;">참고 자료<span class="help" data-tip="같은 스타일로 쓴 글 2~5개, 총 3,000~10,000자 정도가 가장 좋아요. 글이 1개라면 1,500자 이상을 추천해요. 서로 다른 스타일의 글을 섞으면 정확도가 낮아질 수 있어요.
 
 txt, md, html, pdf, docx, hwp, hwpx, 이미지 파일과 URL을 함께 넣을 수 있어요.">?</span></label>
+        <span style="flex:1;"></span>
+        <button id="learnSourcesClearBtn" onclick="clearLearningSources()" title="첨부한 자료 전체 삭제" style="display:none;border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:15px;padding:0 2px;line-height:1;">↺</button>
+      </div>
       <div class="row" style="margin-top:0;">
         <button class="btn btn-ghost" onclick="addLearningFiles()">파일 넣기</button>
         <button class="btn btn-ghost" onclick="addLearningUrl()">URL 넣기</button>
@@ -1135,6 +1136,9 @@ function buildCombinedLevels(p) {
 }
 
 function buildLevelInstruction(p, levelOffset) {
+  if (levelOffset === "none") {
+    return "\n\n[위계 시작 지시]\n제목·글머리표 등 위계 서식은 사용하지 말고 일반 문단으로만 작성하세요.";
+  }
   levelOffset = parseInt(levelOffset, 10) || 0;
   const levels = buildCombinedLevels(p);
   if (!levelOffset || !levels[levelOffset]) return "";
@@ -1376,9 +1380,16 @@ function removeLearningSource(index) {
   renderLearningSources();
 }
 
+function clearLearningSources() {
+  learningSources = [];
+  renderLearningSources();
+}
+
 function renderLearningSources() {
   const box = document.getElementById("learnSources");
   if (!box) return;
+  const clearBtn = document.getElementById("learnSourcesClearBtn");
+  if (clearBtn) clearBtn.style.display = learningSources.length ? "inline-block" : "none";
   if (!learningSources.length) {
     box.innerHTML = '<div class="muted">아직 추가한 자료가 없어요.</div>';
     return;
@@ -1589,6 +1600,8 @@ function saveProfile() {
   ensurePreviewSentence(pending); // 대표 문장 미리 생성
   pending=null;
   document.getElementById("analyzeResult").style.display="none";
+  learningSources=[]; // 저장이 끝난 첨부 자료는 일괄 정리
+  renderLearningSources();
   document.getElementById("learnStatus").textContent="저장했어요.";
   refreshProfileSelect();
 }
@@ -1615,6 +1628,10 @@ function onConvertProfileChange() {
     option.textContent="Level "+(i+1)+"부터 · "+(lv.type==="heading"?"제목 ":"글머리표 ")+(lv.pattern||lv.label);
     sel.appendChild(option);
   });
+  const noneOption=document.createElement("option");
+  noneOption.value="none";
+  noneOption.textContent="위계 적용 없음";
+  sel.appendChild(noneOption);
   hint.textContent="선택한 위계보다 상위 제목/글머리표는 변환 결과에 쓰지 않아요.";
   box.style.display="block";
 }
@@ -1632,7 +1649,7 @@ async function runConvert() {
   result.style.display="none"; prog.style.display="block"; st.textContent="글을 바꾸고 있어요.";
   try {
     convertAbortController=new AbortController();
-    const levelOffset=parseInt((document.getElementById("levelStart")||{}).value,10)||0;
+    const levelOffset=(document.getElementById("levelStart")||{}).value||0;
     const r=await llmRewrite(text,p,convertAbortController.signal,levelOffset);
     document.getElementById("convertOutput").value=r.text;
     st.textContent=r.note;
@@ -1760,19 +1777,7 @@ function saveProfileEdit(id) {
   const styleChanged=newCustom!==p.customSummary;
   p.customSummary=newCustom;
   if(styleChanged) p.previewSentence=null; // 스타일가 바뀌었으니 대표 문장 재생성
-  saveProfiles(); refreshProfileSelect(); renderProfileList();
-  const b=document.getElementById("pb-"+id);
-  if(b) b.style.display="block"; // 저장 후 카드 유지
-  // 저장 확인 액션
-  const btn=document.getElementById("pe-save-"+id);
-  if(btn){
-    btn.textContent="저장했어요";
-    btn.disabled=true;
-    setTimeout(()=>{
-      const b2=document.getElementById("pe-save-"+id);
-      if(b2){b2.textContent="저장";b2.disabled=false;}
-    },1500);
-  }
+  saveProfiles(); refreshProfileSelect(); renderProfileList(); // 재렌더로 카드는 접힌 상태가 됨
 }
 
 function resetProfileSummary(id) {
