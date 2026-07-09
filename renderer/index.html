@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>POLYJUICE</title>
+<style>
+/* ═══════════════════════════════════════════
+   글핏 디자인 시스템 v1
+   - 컬러: 밝은 파스텔 소라(연한 하늘빛 블루) 계열
+   - 형태: 낮은 라운딩(4~6px), 1px 선 위주, 그림자 최소화
+   - 타이포: 본문 14px 기준 3단계 스케일
+   - 버튼: 단일 규격 (높이·폰트 통일)
+   ═══════════════════════════════════════════ */
+:root {
+  /* Color — 흰색 바탕 + 강조 #957C62 + 준강조 #E5E0D8 */
+  --primary: #14532D;        /* accent */
+  --primary-dark: #166534;   /* hover */
+  --accent-soft: #EEF7EA;    /* soft accent */
+  --accent-soft-dark: #E2F0DD; /* soft accent hover */
+  --bg: #FFFDF8;
+  --panel: #FFFDF8;
+  --panel-soft: #F4EFE4;
+  --card-gradient: linear-gradient(180deg, rgba(255,253,248,0.96), rgba(244,239,228,0.96));
+  --line: #E5DCCF;
+  --line-soft: #EFE7DC;
+  --fg: #23251F;
+  --muted: #7A7166;
+  --faint: #A09384;
+  --danger: #C25E5E;
+  --danger-bg: #F9EDED;
+  /* Shape */
+  --radius: 16px;     /* 패널 외곽·버튼 */
+  --radius-sm: 4px;   /* 버튼·입력·카드 */
+  /* Type scale */
+  --fs-base: 14px;    /* 본문·입력 */
+  --fs-sm: 12.5px;    /* 라벨·상태 */
+  --fs-xs: 12px;      /* 보조 설명 */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: transparent; font-family: "Pretendard","맑은 고딕","Apple SD Gothic Neo",system-ui,sans-serif; font-size: var(--fs-base); color: var(--fg); user-select: none; }
+
+/* 패널 셸 — 그림자가 보이도록 패널 주위에 여백 확보 */
+#shell { display: flex; height: 100%; padding: 8px; }
+
+/* 접힘 상태: 책에 붙인 미니 포스트잇 모양 */
+#collapsed-tab {
+  display: none; /* JS가 토글 */
+  flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 100%;
+  background: var(--accent-soft); border: 1px solid var(--line);
+  border-right: none; /* 화면 가장자리에 붙은 느낌 */
+  border-radius: var(--radius) 0 0 var(--radius);
+  cursor: pointer; color: var(--fg);
+  font-size: 12px; font-weight: 600; letter-spacing: 0;
+  box-shadow: 0 4px 6px 0 rgba(0,0,0,0.15);
+}
+#collapsed-tab:hover { background: var(--accent-soft-dark); }
+#collapsed-tab .tab-label { writing-mode: vertical-rl; text-orientation: mixed; }
+#collapsed-tab .expand-mark { font-size: 11px; color: var(--primary); font-weight: 700; }
+
+/* 펼침 상태: 메인 패널 */
+#main-panel {
+  flex: 1; display: flex; flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  /* 다른 창과 구분되는 은은한 그림자: X0 Y4 Blur6 Spread0, 15% */
+  box-shadow: 0 4px 6px 0 rgba(0,0,0,0.15);
+  overflow: hidden;
+}
+
+/* 타이틀바 (드래그 가능) — 플랫 파스텔 */
+#titlebar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--fg); cursor: grab; -webkit-app-region: drag;
+}
+#titlebar:active { cursor: grabbing; }
+#titlebar .logo { font-size: 15px; font-weight: 700; color: var(--primary); letter-spacing: -0.01em; }
+#titlebar .logo-icon { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+#titlebar .spacer { flex: 1; }
+#titlebar button {
+  -webkit-app-region: no-drag;
+  background: transparent; border: none; color: var(--muted);
+  width: 28px; height: 28px; padding: 0;
+  cursor: pointer; font-size: 17px; font-family: inherit; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+#titlebar button:hover { color: var(--fg); }
+
+/* 탭 내비게이션 */
+.nav { display: flex; border-bottom: 1px solid var(--line); background: var(--panel); }
+.nav button { flex: 1; border: none; background: transparent; padding: 11px 2px 10px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; font-family: inherit; transition: all 0.15s; }
+.nav button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 700; }
+
+/* 페이지 영역 — 전체 스크롤은 동작하되 스크롤바 미노출 */
+.page { display: none; flex: 1; overflow-y: auto; padding: 16px 14px; }
+.page.active { display: block; }
+.page::-webkit-scrollbar { display: none; }
+
+/* 입력필드 스크롤 — 얇은 바만 은은하게 표시 */
+textarea::-webkit-scrollbar, .summary::-webkit-scrollbar { width: 4px; }
+textarea::-webkit-scrollbar-thumb, .summary::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+textarea::-webkit-scrollbar-track, .summary::-webkit-scrollbar-track { background: transparent; }
+h3 { font-size: 14px; font-weight: 700; margin-bottom: 16px; }
+label { display: block; margin: 24px 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+select, input[type=text], input[type=password], textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  font-size: var(--fs-base); font-family: inherit; color: var(--fg); background: var(--panel);
+  transition: border-color 0.15s;
+}
+select:focus, input:focus, textarea:focus { outline: none; border-color: var(--primary-dark); }
+select option { padding: 10px 12px; }
+textarea { resize: vertical; line-height: 1.6; }
+
+/* 버튼 — 단일 규격 */
+.btn {
+  width: 100%; padding: 10px 12px; border-radius: var(--radius);
+  font-size: 13px; font-weight: 600; line-height: 1;
+  cursor: pointer; font-family: inherit; transition: all 0.12s; border: 1px solid;
+}
+.btn-primary { background: #124D1C; border-color: #124D1C; color: #fff; box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.15); }
+.btn-primary:hover { background: #0B3512; border-color: #0B3512; box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.15); }
+.btn-primary:disabled { background: var(--faint); border-color: var(--faint); cursor: default; }
+.btn-ghost { background: var(--panel); border-color: var(--line); color: var(--fg); }
+.btn-ghost:hover { border-color: var(--primary); color: var(--primary-dark); }
+.btn-capture { background: #124D1C; border: 1px solid #124D1C; color: #fff; padding: 10px 12px; font-size: 13px; font-weight: 600; border-radius: var(--radius); box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.15); }
+.btn-capture:hover { background: #0B3512; border-color: #0B3512; box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.15); }
+.row { display: flex; gap: 6px; margin-top: 16px; }
+.row > * { flex: 1; }
+
+/* 상태·보조 텍스트 */
+.status { margin-top: 20px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.55; }
+.muted { color: var(--faint); font-size: var(--fs-xs); line-height: 1.5; }
+.summary { white-space: pre-wrap; font-size: var(--fs-sm); line-height: 1.6; max-height: 240px; overflow: auto; background: var(--card-gradient); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); padding: 10px; }
+textarea.summary { width: 100%; max-height: none; height: 600px; font-family: inherit; color: var(--fg); background: var(--panel); user-select: text; }
+
+/* 분석 결과 포맷 뷰 — 저장 텍스트는 그대로, 표시만 구조화 */
+.summary-view {
+  border: 1px solid var(--line-soft); border-radius: var(--radius-sm);
+  padding: 2px 12px 12px; background: var(--card-gradient);
+  max-height: 600px; overflow-y: auto;
+  font-size: var(--fs-sm); line-height: 1.65; user-select: text;
+}
+.summary-view::-webkit-scrollbar { width: 4px; }
+.summary-view::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+.sum-sec { font-weight: 700; color: var(--primary); margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
+.sum-row { display: flex; gap: 8px; margin: 4px 0; }
+.sum-k { flex: 0 0 84px; color: var(--muted); }
+.sum-v { flex: 1; word-break: break-word; }
+.sum-line { margin: 3px 0; }
+.sum-indent { margin-left: 12px; }
+.sum-indent2 { margin-left: 24px; color: var(--muted); }
+
+/* 프로파일 카드 — 선 위주 */
+.pcard { border: 1px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 8px; overflow: hidden; background: var(--card-gradient); }
+.pcard-header { display: flex; align-items: center; padding: 10px 12px; cursor: pointer; gap: 6px; background: #124D1C; color: #fff; }
+.pcard-header:hover { background: #0B3512; }
+.pcard-name { flex: 1; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard-del { border: none; background: transparent; color: rgba(255,255,255,0.7); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-sm); }
+.pcard-del:hover { background: var(--danger-bg); color: var(--danger); }
+.pcard-body { border-top: 1px solid var(--line-soft); padding: 12px; display: none; }
+.pcard-preview { padding: 8px 12px; border-top: 1px solid var(--line-soft); background: var(--card-gradient); }
+.pcard-preview-label { font-size: var(--fs-xs); font-weight: 600; color: var(--primary); margin-bottom: 3px; }
+.pcard-preview-text { font-size: 13px; line-height: 1.6; color: var(--fg); white-space: pre-wrap; word-break: break-word; }
+
+/* 진행 바 */
+.progress-wrap { height: 3px; background: rgba(20, 83, 45, 0.08); border-radius: 2px; overflow: hidden; margin-top: 10px; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, #14532D 0%, #2F8F46 72%, #B9F36A 100%); border-radius: 2px; width: 40%; animation: prog 1.4s ease-in-out infinite; }
+@keyframes prog { 0%{transform:translateX(-100%);width:40%} 50%{width:60%} 100%{transform:translateX(280%);width:40%} }
+
+/* 기본 문장 카드 (내 스타일 탭 상단) */
+.base-card {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 10px 12px; margin-bottom: 16px;
+  background: var(--card-gradient); font-size: 13px; line-height: 1.6; color: var(--fg);
+}
+
+/* 도움말 아이콘 + 호버 툴팁 */
+.help {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 5px;
+  border: 1px solid var(--line); border-radius: 50%;
+  color: var(--faint); font-size: 10px; font-weight: 600;
+  cursor: help; position: relative; vertical-align: middle;
+}
+.help:hover { border-color: var(--primary); color: var(--primary-dark); }
+.help::after {
+  content: attr(data-tip);
+  position: absolute; top: 20px; left: -10px; z-index: 20;
+  width: 250px; padding: 9px 11px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  box-shadow: 0 3px 10px rgba(59,52,44,0.12);
+  color: var(--fg); font-size: var(--fs-xs); font-weight: 400; line-height: 1.55;
+  white-space: pre-line; text-align: left;
+  opacity: 0; visibility: hidden; transition: opacity 0.12s; pointer-events: none;
+}
+.help:hover::after { opacity: 1; visibility: visible; }
+
+/* 학습 자료 목록 */
+.source-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.source-item { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--accent-soft); font-size: var(--fs-sm); }
+.source-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-item button { border: none; background: transparent; color: var(--faint); cursor: pointer; padding: 2px 5px; border-radius: var(--radius-sm); }
+.source-item button:hover { background: var(--danger-bg); color: var(--danger); }
+</style>
+</head>
+<body>
+
+<div id="shell">
+  <!-- 접힘 상태 탭 -->
+  <div id="collapsed-tab" onclick="window.geulfit.toggleCollapse()" title="펼치기">
+    <span class="expand-mark">◀</span>
+    <span class="tab-label">POLYJUICE</span>
+  </div>
+
+  <!-- 메인 패널 -->
+  <div id="main-panel">
+    <!-- 타이틀바 -->
+    <div id="titlebar">
+      <img class="logo-icon" src="icon.png" alt="" />
+      <span class="logo">POLYJUICE</span>
+      <span class="spacer"></span>
+      <button onclick="window.geulfit.toggleCollapse()" title="접기">×</button>
+    </div>
+
+    <!-- 탭 내비게이션 -->
+    <div class="nav">
+      <button id="navBtn-convert" class="active" onclick="showTab('convert')">스타일 적용</button>
+      <button id="navBtn-learn" onclick="showTab('learn')">스타일 만들기</button>
+      <button id="navBtn-profiles" onclick="showTab('profiles')">내 스타일</button>
+      <button id="navBtn-settings" onclick="showTab('settings')">설정</button>
+    </div>
+
+    <!-- ─── 스타일 적용 ─── -->
+    <div id="page-convert" class="page active">
+      <h3>스타일 적용하기</h3>
+
+      <button class="btn btn-capture" onclick="captureTarget='convert'; window.geulfit.captureSelection()">
+        선택한 글 가져오기
+      </button>
+
+      <label>적용할 스타일</label>
+      <select id="profileSelect" onchange="onConvertProfileChange()"></select>
+
+      <div id="profileLevelBox" style="display:none;">
+        <label>적용 시작 위계</label>
+        <select id="levelStart"></select>
+        <div id="levelStartHint" class="muted" style="margin-top:6px;"></div>
+      </div>
+
+      <label>바꿀 글</label>
+      <textarea id="convertInput" rows="10" placeholder="바꿀 글을 붙여넣거나 위 버튼으로 가져오세요."></textarea>
+
+      <div class="row" style="margin-top:16px;">
+        <button class="btn btn-primary" id="convertRunBtn" onclick="runConvert()">스타일 적용하기</button>
+        <button class="btn btn-ghost" id="convertCancelBtn" onclick="cancelConvert()" style="display:none;">중단</button>
+      </div>
+
+      <div id="convertProgress" style="display:none; margin-top:28px;">
+        <div class="progress-wrap"><div class="progress-fill"></div></div>
+        <div class="muted" style="text-align:center; margin-top:4px;">글을 바꾸고 있어요</div>
+      </div>
+
+      <div id="convertResult" style="display:none; margin-top:28px;">
+        <label>바뀐 글</label>
+        <textarea id="convertOutput" rows="10" readonly></textarea>
+        <div class="row">
+          <button class="btn btn-ghost" onclick="resetConvert()">다시 쓰기</button>
+          <button class="btn btn-ghost" onclick="copyResult()">복사</button>
+          <button class="btn btn-primary" onclick="pasteResult()">삽입하기</button>
+        </div>
+      </div>
+
+      <div id="convertStatus" class="status">바꿀 글을 입력해 주세요.</div>
+    </div>
+
+    <!-- ─── 스타일 만들기 ─── -->
+    <div id="page-learn" class="page">
+      <h3>스타일 만들기</h3>
+
+      <label>스타일 이름</label>
+      <input type="text" id="learnName" value="새 스타일" />
+
+      <label>참고할 글</label>
+      <textarea id="learnInput" rows="12" placeholder="스타일을 배우고 싶은 글을 붙여넣으세요. 여러 문단을 넣을수록 더 정확해요."></textarea>
+
+      <button class="btn btn-capture" onclick="captureTarget='learn'; window.geulfit.captureSelection()" style="margin-top:10px;">
+        선택한 글로 스타일 만들기
+      </button>
+
+      <label>참고 자료<span class="help" data-tip="같은 스타일로 쓴 글 2~5개, 총 3,000~10,000자 정도가 가장 좋아요. 글이 1개라면 1,500자 이상을 추천해요. 서로 다른 스타일의 글을 섞으면 정확도가 낮아질 수 있어요.
+
+txt, md, html, pdf, docx, hwp, hwpx, 이미지 파일과 URL을 함께 넣을 수 있어요.">?</span></label>
+      <div class="row" style="margin-top:0;">
+        <button class="btn btn-ghost" onclick="addLearningFiles()">파일 넣기</button>
+        <button class="btn btn-ghost" onclick="addLearningUrl()">URL 넣기</button>
+      </div>
+      <input type="text" id="learnUrl" placeholder="https://example.com/article" style="margin-top:6px;" />
+      <div id="learnSources" class="source-list"></div>
+
+      <div class="row" style="margin-top:16px;">
+        <button class="btn btn-primary" id="analyzeRunBtn" onclick="runAnalyze()">스타일 분석하기</button>
+        <button class="btn btn-ghost" id="analyzeCancelBtn" onclick="cancelAnalyze()" style="display:none;">중단</button>
+      </div>
+
+      <div id="analyzeResult" style="display:none; margin-top:20px;">
+        <label>분석 결과<span class="help" data-tip="[편집]을 누르면 직접 고칠 수 있어요. 고친 내용은 스타일 적용에 그대로 반영돼요.">?</span></label>
+        <div id="analyzeView" class="summary-view"></div>
+        <textarea id="analyzeSummary" class="summary" rows="14" style="display:none;"></textarea>
+        <div class="row" style="margin-top:6px;">
+          <button class="btn btn-ghost" id="summaryEditBtn" onclick="toggleSummaryEdit()">편집</button>
+          <button class="btn btn-ghost" onclick="runAnalyze()">다시 분석</button>
+          <button class="btn btn-primary" onclick="saveProfile()">저장</button>
+        </div>
+      </div>
+
+      <div id="learnStatus" class="status">다른 앱에서 원하는 글을 선택한 뒤 ‘선택한 글로 스타일 만들기’를 눌러보세요.</div>
+    </div>
+
+    <!-- ─── 내 스타일 ─── -->
+    <div id="page-profiles" class="page">
+      <h3>내 스타일</h3>
+      <div class="base-card" id="previewBaseLine" style="display:none;"></div>
+      <div id="profileList"></div>
+    </div>
+
+    <!-- ─── 설정 ─── -->
+    <div id="page-settings" class="page">
+      <h3>LLM 설정</h3>
+      <label>LLM 제공자</label>
+      <select id="provider" onchange="onProviderChange()">
+        <option value="openrouter">OpenRouter</option>
+        <option value="litellm">LiteLLM 사내</option>
+      </select>
+      <label>모델명</label>
+      <input type="text" id="modelInput" placeholder="모델명" />
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-or-..." />
+      <div class="row">
+        <button class="btn btn-ghost" onclick="saveSettingsUI()">저장</button>
+        <button class="btn btn-primary" onclick="validateLLMSettings()">연결 확인</button>
+      </div>
+      <div class="muted" style="margin-top:8px;">API key는 이 PC에만 저장돼요.</div>
+      <div id="settingsStatus" class="status"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ─────────────────────────────
+   저장소 (localStorage — Electron 내부)
+   ───────────────────────────── */
+const PKEY = "glpit_profiles_v3";
+const SKEY = "glpit_settings_v3";
+
+const PROFILE_VERSION = 4;
+
+// v2의 평면형 LLM 결과({persona,humor:string,habits...})를 v3 구조로 변환
+function migrateLlm(l) {
+  if (!l) return null;
+  if (l.source || l.tone) return l; // 이미 v3 형태
+  return {
+    source: "ai",
+    tone: { polarity: "", energy: "", warmth: "", directness: "", quote: "" },
+    humor: { present: "", style: l.humor || "", quote: "" },
+    criticism: { style: "", cushioning: "", quote: "" },
+    praise: { style: "", quote: "" },
+    connectives: [],
+    emphasis: [],
+    signature: Array.isArray(l.habits) ? l.habits : [],
+    persona: l.persona || "",
+    audience: l.audience || "",
+    rhythm: l.rhythm || "",
+    avoid: Array.isArray(l.avoid) ? l.avoid : []
+  };
+}
+
+// 구버전 프로파일을 v3 스키마로 채워 넣기 — 기존 저장분 하위호환
+function migrateProfile(p) {
+  if (!p || p.version >= PROFILE_VERSION) return p;
+  const endings = {};
+  if (p.ending) endings[p.ending] = 1;
+  return Object.assign({}, p, {
+    version: PROFILE_VERSION,
+    contentType: p.contentType || (p.tone === "보고서형" ? "보고서" : "일반"),
+    endings: p.endings || endings,
+    features: p.features || null,
+    phrases: p.phrases || [],
+    endingPhrases: p.endingPhrases || [],
+    sentenceStats: p.sentenceStats || null,
+    starters: p.starters || [],
+    midConnectives: p.midConnectives || null,
+    polarity: (p.polarity === undefined) ? null : p.polarity,
+    punctStyle: p.punctStyle || null,
+    sampleSentences: p.sampleSentences || [],
+    tableStyle: p.tableStyle || null,
+    customSummary: p.customSummary || null,
+    previewSentence: p.previewSentence || null,
+    llm: migrateLlm(p.llm)
+  });
+}
+
+let profiles = JSON.parse(localStorage.getItem(PKEY) || "[]");
+let settings = JSON.parse(localStorage.getItem(SKEY) || "{}");
+let learningSources = [];
+const MAX_LEARNING_TEXT_CHARS = 300000;
+
+if (profiles.some(p => !p || !(p.version >= PROFILE_VERSION))) {
+  profiles = profiles.filter(Boolean).map(migrateProfile);
+  localStorage.setItem(PKEY, JSON.stringify(profiles));
+}
+
+function saveProfiles() {
+  localStorage.setItem(PKEY, JSON.stringify(profiles));
+  persistStore();
+}
+function saveSettings() {
+  localStorage.setItem(SKEY, JSON.stringify(settings));
+  persistStore();
+}
+
+function persistStore() {
+  if (!window.geulfit || !window.geulfit.saveStore) return;
+  window.geulfit.saveStore({ profiles, settings }).catch(() => {});
+}
+
+async function loadPersistentStore() {
+  if (!window.geulfit || !window.geulfit.loadStore) return;
+  try {
+    const store = await window.geulfit.loadStore();
+    const diskProfiles = Array.isArray(store && store.profiles) ? store.profiles : [];
+    const diskSettings = store && store.settings && typeof store.settings === "object" ? store.settings : {};
+    const merged = new Map();
+    diskProfiles.concat(profiles).filter(Boolean).map(migrateProfile).forEach(p => merged.set(p.id, p));
+    profiles = Array.from(merged.values()).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    settings = Object.assign({}, diskSettings, settings);
+    localStorage.setItem(PKEY, JSON.stringify(profiles));
+    localStorage.setItem(SKEY, JSON.stringify(settings));
+    persistStore();
+    refreshProfileSelect();
+    renderProfileList();
+  } catch (_) {}
+}
+
+/* ─────────────────────────────
+   접기/펼치기 상태
+   ───────────────────────────── */
+window.geulfit.onCollapseState((collapsed) => {
+  document.getElementById("collapsed-tab").style.display = collapsed ? "flex" : "none";
+  document.getElementById("main-panel").style.display = collapsed ? "none" : "flex";
+  // 접힘 상태에서는 포스트잇이 화면 오른쪽 가장자리에 붙도록 오른쪽 여백 제거
+  document.getElementById("shell").style.padding = collapsed ? "8px 0 8px 8px" : "8px";
+});
+
+/* ─────────────────────────────
+   외부 앱에서 캡처된 텍스트 수신
+   ───────────────────────────── */
+let captureTarget = "convert"; // 캡처 버튼을 누른 탭에 따라 결과를 보낼 곳 ("convert" | "learn")
+
+window.geulfit.onCapturedText((text) => {
+  if (captureTarget === "learn") {
+    document.getElementById("learnInput").value = text;
+    showTab("learn");
+    document.getElementById("learnStatus").textContent = text.length.toLocaleString() + "자를 가져왔어요. [스타일 분석하기]를 눌러주세요.";
+  } else {
+    document.getElementById("convertInput").value = text;
+    showTab("convert");
+    document.getElementById("convertStatus").textContent = text.length.toLocaleString() + "자를 가져왔어요.";
+  }
+});
+
+/* ─────────────────────────────
+   탭 전환
+   ───────────────────────────── */
+function showTab(name) {
+  ["convert","learn","profiles","settings"].forEach(n => {
+    document.getElementById("page-"+n).classList.toggle("active", n===name);
+    document.getElementById("navBtn-"+n).classList.toggle("active", n===name);
+  });
+  if (name==="profiles") renderProfileList();
+}
+
+/* ─────────────────────────────
+   스타일 분석 엔진 (기존 글핏 로직 이식)
+   ───────────────────────────── */
+const RX = {
+  sentence: /(?<=[.!?])\s+|(?<=[요음다함임])\s+/g,
+  word: /[가-힣]{2,}/g,
+  causal: /(따른|따라|바탕으로|기반으로|기여|위하여|위해|근거|결과|인해|고려하여|감안하여)/g,
+  action: /(추진|운영|마련|제공|반영|시행|이행|검토|확인|수행|개선|보완|관리|지원|작성|정리|보고|전달|공유|사용|적용|분석|파악|조사)/g,
+  negative: /(미흡|미달|부족|불가|불안|부재|미이행|불이행|못함|제한)/g,
+  connective: /(하여|하고|하며|으로써|에 따라|하지만|또한|한편|그러나|이에|때문)/g,
+  adverb: /(적극|지속|효과|체계|안정|효율|종합|실제|우선|주로|반드시|즉시|정기|상시)/g,
+  noun: /(사업|정책|예산|성과|목표|계획|방안|전략|과제|현황|실적|제도|규정|기준|지침|절차|기관|조직|인원|분야|영역|항목|수치|비율|건수|기간|일정|단계|방식|유형|범위|내용|근거|취지|배경|경위|결과|효과|영향|문제|원인|대책|조치|시사점)/g,
+  emotional: /(좋습니다|좋아요|싫어요|기쁘|슬프|행복|화나|감동|최고|별로|우리|제가|느낌|생각)/g
+};
+
+const HEADING_PATTERNS = [
+  // 로마자: I/V/X 조합 + 마침표 필수 — "MID", "CI" 같은 영단어 오탐 방지
+  [/^\s*[IVX]{1,4}\.\s+/, "로마자 대문자", "I, II, III"],
+  [/^\s*제\s*\d+\s*[장절항]\s*/, "제목 번호", "제1장, 제2절"],
+  // 아라비아: 1~2자리 + 뒤에 숫자가 오지 않아야 함 — 날짜("2026. 6. 12.") 오탐 방지
+  [/^\s*\d{1,2}\.\s+(?!\d)/, "아라비아 숫자", "1, 2, 3"],
+  [/^\s*[가나다라마바사아자차카타파하]\.\s+/, "한글 문자", "가, 나, 다"],
+  [/^\s*\d{1,2}\)\s+/, "번호 괄호", "1), 2), 3)"],
+  [/^\s*\(\d{1,2}\)\s+/, "괄호 번호", "(1), (2), (3)"],
+  [/^\s*#{1,3}\s+/, "마크다운 헤더", "#, ##, ###"],
+  [/^\s*Q\s*[.:)]\s*/i, "Q&A 형식", "Q. / Q:"]
+];
+// 제목으로 인정할 줄: 짧고(40자 이하) 한글 포함 — 본문 긴 문장·수치 행 오탐 방지
+function isHeadingLine(line, rx) {
+  return rx.test(line) && line.length <= 40 && /[가-힣]/.test(line);
+}
+
+// 각 줄에서 실제 사용된 글머리 기호를 뽑아 빈도순으로 반환 (예: ["-", "○", "※"])
+function collectBulletMarkers(lines) {
+  const counts = {};
+  lines.forEach(l => {
+    if (!/[가-힣]/.test(l)) return;
+    for (const bp of BULLET_PATTERNS) {
+      const m = l.match(bp[0]);
+      if (m) {
+        const marker = m[0].trim() || bp[1];
+        counts[marker] = (counts[marker] || 0) + 1;
+        break;
+      }
+    }
+  });
+  return Object.entries(counts)
+    .filter(([, c]) => c >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .map(([marker]) => marker);
+}
+
+function escapeRx(s) { return s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&"); }
+const BULLET_PATTERNS = [
+  [/^\s*[•·∙]\s+/, "•"],
+  [/^\s*[-–—]\s+/, "-"],
+  [/^\s*\*\s+/, "*"],
+  [/^\s*[□■○●◦❍◎]\s+/, "기호 글머리표"],
+  [/^\s*[▷▶▸‣►]\s*/, "화살 글머리표"],
+  [/^\s*[※☞]\s*/, "참고 표시(※, ☞)"],
+  [/^\s*(?:✅|✔|👉|🔹|🔸|➡|⭐|💡|📌)\s*/u, "이모지 글머리표"]
+];
+
+/* ── 콘텐츠 유형 감지: 보고서 / 이메일 / 블로그 / SNS / 마케팅 / 일반 ── */
+function detectContentType(text, ctx) {
+  const { endings, features, actionN, causalN, nominalN, bullets, headings, avgLen } = ctx;
+  const score = { "보고서": 0, "이메일": 0, "블로그": 0, "SNS": 0, "마케팅": 0 };
+
+  score["보고서"] += (actionN + causalN) / 20 + nominalN / 10
+    + (endings["명사형/개조식"] || 0) * 3
+    + (bullets.length ? 1 : 0) + (headings.length ? 1 : 0);
+
+  if (/(안녕하세요|안녕하십니까)/.test(text)) { score["이메일"] += 1; score["블로그"] += 0.5; }
+  if (/(수신|참조|회신|첨부|부탁드립니다|전달드립니다|공유드립니다|회의\s?일정|드림$|올림$)/m.test(text)) score["이메일"] += 2;
+  if (/(감사합니다|감사드립니다)\s*\.?\s*$/m.test(text)) score["이메일"] += 1;
+
+  score["블로그"] += (endings["해요체"] || 0) * 2
+    + ((text.match(/(저는|제가|오늘은|다녀왔|후기|리뷰|추천해|해봤|먹어봤|써봤)/g) || []).length) / 5;
+
+  if (features.hashtags > 0) score["SNS"] += 2;
+  if (features.emojiPerSent > 0.3) score["SNS"] += 1.5;
+  if (features.laughPer1000 > 1) score["SNS"] += 1.5;
+  score["SNS"] += (endings["반말/평어체"] || 0) * 1.5;
+  if (avgLen > 0 && avgLen < 8) score["SNS"] += 1;
+
+  if (features.exclaimPerSent > 0.3) score["마케팅"] += 1;
+  score["마케팅"] += ((text.match(/(지금\s?바로|무료|할인|이벤트|혜택|출시|신청|클릭|확인해\s?보세요|만나보세요|놓치지\s?마세요|단\s?\d)/g) || []).length) / 3;
+  if (features.questionRatio > 0.25) score["마케팅"] += 0.5;
+
+  const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+  return best[1] >= 1.5 ? best[0] : "일반";
+}
+function topMatches(text, rx, take) {
+  const m = text.match(rx)||[];
+  const counts = {};
+  m.forEach(x => { x=x.replace(/\s+/g," ").trim(); if(x.length>=2) counts[x]=(counts[x]||0)+1; });
+  return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).slice(0,take);
+}
+
+function pickEvenly(arr, n) {
+  if(arr.length<=n) return arr.slice();
+  const out=[], step=arr.length/n;
+  for(let i=0;i<n;i++) out.push(arr[Math.floor(i*step+step/2)]);
+  return out;
+}
+
+/* ── 문장 단위 분석: 어미 비율·표현 습관·자주 쓰는 구절 ── */
+function splitSentences(text) {
+  return text.replace(/\r/g, "")
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map(s => s.trim())
+    .filter(s => s.length >= 2 && /[가-힣]/.test(s));
+}
+
+function classifyEnding(sentence) {
+  // 끝의 문장부호·이모지·ㅋㅋ류(공백 섞임 포함)를 벗겨낸 뒤 마지막 어미로 판별
+  const core = sentence
+    .replace(/[\s"'”’)\].!?…~;:ㅋㅎㅠㅜ\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]+$/gu, "");
+  if (/(습니다|합니다|입니다|됩니다|십시오|바랍니다|드립니다|습니까)$/.test(core)) return "합니다체";
+  // '개요·필요' 같은 요-종결 명사 오분류를 막기 위해 실제 해요체 어미만 매칭
+  if (/(어요|아요|에요|예요|해요|세요|네요|데요|까요|고요|지요|나요|래요|워요|봐요|줘요|게요|든요|잖아요|군요|구요|죠)$/.test(core)) return "해요체";
+  if (/(함|됨|임|음|슴|것|중|예정|완료|바람)$/.test(core)) return "명사형/개조식";
+  if (/(다|냐|자|라|네|지|어|야|해|돼|워|봐|게)$/.test(core)) return "반말/평어체";
+  return "기타";
+}
+
+function analyzeEndings(sentenceList) {
+  const counts = {};
+  sentenceList.forEach(s => { const k = classifyEnding(s); counts[k] = (counts[k] || 0) + 1; });
+  const total = Math.max(sentenceList.length, 1);
+  const ratios = {};
+  Object.keys(counts).forEach(k => { ratios[k] = Math.round(counts[k] / total * 100) / 100; });
+  const ranked = Object.keys(counts).filter(k => k !== "기타").sort((a, b) => counts[b] - counts[a]);
+  return { ratios, dominant: ranked[0] || "합니다체" };
+}
+
+function analyzeFeatures(text, sentenceList) {
+  const n = Math.max(sentenceList.length, 1);
+  const chars = Math.max(text.length, 1);
+  const emoji = (text.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/gu) || []).length;
+  const laugh = (text.match(/[ㅋㅎ]{2,}|ㅠㅠ+|ㅜㅜ+/g) || []).length;
+  const exclaim = (text.match(/!/g) || []).length;
+  const question = sentenceList.filter(s => /\?\s*$/.test(s)).length;
+  const tilde = (text.match(/~/g) || []).length;
+  const hashtags = (text.match(/#[\w가-힣]+/g) || []).length;
+  const r2 = v => Math.round(v * 100) / 100;
+  return {
+    emojiPerSent: r2(emoji / n),
+    laughPer1000: r2(laugh / chars * 1000),
+    exclaimPerSent: r2(exclaim / n),
+    questionRatio: r2(question / n),
+    tildePerSent: r2(tilde / n),
+    hashtags
+  };
+}
+
+/* ── 문장 리듬: 평균이 아닌 분포로 (짧게 끊는 스타일 vs 길게 늘이는 스타일) ── */
+function analyzeSentenceStats(sentenceList) {
+  const lens = sentenceList.map(s => (s.match(RX.word) || []).length).filter(c => c > 0);
+  const n = Math.max(lens.length, 1);
+  const avg = lens.reduce((a, b) => a + b, 0) / n;
+  const r2 = v => Math.round(v * 100) / 100;
+  return {
+    avgLen: Math.round(avg * 10) / 10,
+    shortRatio: r2(lens.filter(l => l < 7).length / n),   // 7어절 미만
+    longRatio: r2(lens.filter(l => l >= 20).length / n)   // 20어절 이상
+  };
+}
+
+/* ── 문장 시작 어절 통계: 이 사람이 문장을 여는 습관 (데이터 기반, 사전 불필요) ── */
+function analyzeStarters(sentenceList) {
+  const counts = {};
+  let total = 0;
+  sentenceList.forEach(s => {
+    const w = (s.split(/\s+/)[0] || "").replace(/^[^가-힣]+|[^가-힣]+$/g, "");
+    if (w.length < 2 || w.length > 5) return;
+    counts[w] = (counts[w] || 0) + 1;
+    total++;
+  });
+  return Object.entries(counts)
+    .filter(([, c]) => c >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([w, c]) => ({ w, r: Math.round(c / Math.max(total, 1) * 100) / 100 }));
+}
+
+/* ── 문중 연결어미 비율: 문장을 잇는 습관 (대조형/배경형/인과형) ── */
+function analyzeMidConnectives(text, sentCount) {
+  const n = Math.max(sentCount, 1);
+  const r2 = v => Math.round(v * 100) / 100;
+  const out = {};
+  const contrast = r2(((text.match(/지만[\s,]|으나[\s,]/g) || []).length) / n);
+  const background = r2(((text.match(/는데[\s,]|인데[\s,]/g) || []).length) / n);
+  const causal = r2(((text.match(/아서[\s,]|어서[\s,]|니까[\s,]|므로[\s,]/g) || []).length) / n);
+  if (contrast > 0) out["대조(~지만)"] = contrast;
+  if (background > 0) out["배경(~는데)"] = background;
+  if (causal > 0) out["인과(~아서/~니까)"] = causal;
+  return out;
+}
+
+/* ── 문장 끝 기호 습관: 마침표/느낌표/물결/이모지/기호 생략 등의 분포 ── */
+function analyzePunctStyle(sentenceList) {
+  const n = Math.max(sentenceList.length, 1);
+  const buckets = {
+    "마침표(.)": 0, "느낌표(!)": 0, "물음표(?)": 0, "말줄임(…)": 0,
+    "물결(~)": 0, "이모지/ㅋㅋ": 0, "복수 기호(!!,?!)": 0, "기호 없음": 0
+  };
+  sentenceList.forEach(s => {
+    const tail = (s.match(/[.!?…~ㅋㅎㅠㅜ^;\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+\s*$/u) || [""])[0].trim();
+    if (!tail) buckets["기호 없음"]++;
+    else if (/!{2,}|\?!|!\?|\?{2,}/.test(tail)) buckets["복수 기호(!!,?!)"]++;
+    else if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]|[ㅋㅎ]{2,}|ㅠㅠ|ㅜㅜ|\^\^/u.test(tail)) buckets["이모지/ㅋㅋ"]++;
+    else if (/…|\.{2,}/.test(tail)) buckets["말줄임(…)"]++;
+    else if (/~/.test(tail)) buckets["물결(~)"]++;
+    else if (/!/.test(tail)) buckets["느낌표(!)"]++;
+    else if (/\?/.test(tail)) buckets["물음표(?)"]++;
+    else if (/\./.test(tail)) buckets["마침표(.)"]++;
+    else buckets["기호 없음"]++;
+  });
+  const out = {};
+  Object.entries(buckets).forEach(([k, v]) => { if (v > 0) out[k] = Math.round(v / n * 100) / 100; });
+  return out;
+}
+
+function formatPunct(ps) {
+  if (!ps) return "";
+  return Object.entries(ps)
+    .filter(([, v]) => v >= 0.05)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => k + " " + Math.round(v * 100) + "%")
+    .join(" · ");
+}
+
+/* ── few-shot용 실제 문장 표본: 본문성 문장을 전체에서 고르게 추출 ── */
+function pickSampleSentences(sentenceList) {
+  const cands = sentenceList.filter(s => {
+    const hangul = (s.match(/[가-힣]/g) || []).length;
+    return hangul >= 8 && s.length <= 180;
+  });
+  return pickEvenly(cands, 8);
+}
+
+/* ── 표 분리·분석: 〔표 R×C〕…〔/표〕 블록을 본문에서 떼어내 별도 분석 ── */
+function splitTables(text) {
+  const tables = [];
+  let body = "";
+  const re = /〔표 (\d+|\?)×(\d+|\?)〕([\s\S]*?)〔\/표〕/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    body += text.slice(last, m.index) + "\n";
+    tables.push({ rows: parseInt(m[1], 10) || 0, cols: parseInt(m[2], 10) || 0, text: m[3].trim() });
+    last = re.lastIndex;
+  }
+  body += text.slice(last);
+  // 짝이 안 맞는 잔여 마커 제거
+  body = body.replace(/〔표 [^〕]*〕|〔\/표〕/g, "\n");
+  return { body, tables };
+}
+
+function analyzeTables(tables) {
+  if (!tables || !tables.length) return null;
+  const r1 = v => Math.round(v * 10) / 10;
+  const sized = tables.filter(t => t.rows > 0 && t.cols > 0);
+  const cellSents = splitSentences(tables.map(t => t.text).join("\n"));
+  let cellStyle = "짧은 항목 위주";
+  if (cellSents.length >= 3) {
+    const nominal = cellSents.filter(s => {
+      const k = classifyEnding(s);
+      return k === "명사형/개조식" || k === "기타";
+    }).length;
+    cellStyle = nominal / cellSents.length >= 0.6 ? "명사형·개조식 위주" : "서술형 문장 포함";
+  }
+  return {
+    count: tables.length,
+    avgRows: sized.length ? r1(sized.reduce((a, t) => a + t.rows, 0) / sized.length) : 0,
+    avgCols: sized.length ? r1(sized.reduce((a, t) => a + t.cols, 0) / sized.length) : 0,
+    cellStyle
+  };
+}
+
+/* ── 감성 극성 근사치 (참고 신호 — AI 분석이 있으면 그쪽을 우선) ── */
+const POS_RX = /(좋|훌륭|만족|추천|기대|감사|행복|즐겁|편리|최고|유용|알차|괜찮|성공적)/g;
+const NEG_RX = /(아쉽|불편|실망|문제|별로|나쁘|힘들|어렵|불만|최악|후회|부족|미흡|걱정)/g;
+function analyzePolarity(text) {
+  const pos = (text.match(POS_RX) || []).length;
+  const neg = (text.match(NEG_RX) || []).length;
+  if (pos + neg < 3) return null; // 신호 부족
+  return Math.round(pos / (pos + neg) * 100) / 100;
+}
+
+// 구절 필터: 고유명사·사업 특정 명사가 아닌, 다른 글에도 재사용 가능한 '표현 패턴'만 통과
+// - 서술·연결형으로 끝나야 함 (…하겠습니다, …을 바탕으로, …을 위해)
+// - 영문·숫자 포함 어절 배제 (제품명·프로젝트명 가능성)
+// - 조사·어미 없이 끝나는 4자 이상 맨명사 포함 배제 (고유명사·전문용어 후보)
+const PHRASE_PREDICATE_END = /(다|요|죠|음|함|됨|임|하여|하고|하며|이며|으로|로서|로써|통해|위해|위한|따라|따른|대해|대한|같이|처럼|만큼|하는|되는|있는|없는|바와|대로)$/;
+const WORD_FUNCTIONAL_SUFFIX = /(을|를|이|가|은|는|에|에서|에게|의|와|과|도|만|로|으로|보다|처럼|부터|까지|이나|라도|마다|조차|밖에|다|요|죠|까|니|고|며|서|면|지|음|함|됨|임|한|할|된|될|하는|있는|없는|하기|되기)$/;
+function isReusablePhrase(g) {
+  const words = g.split(" ");
+  if (words.some(w => /[A-Za-z0-9]/.test(w))) return false;
+  if (!PHRASE_PREDICATE_END.test(words[words.length - 1])) return false;
+  if (words.some(w => w.length >= 4 && !WORD_FUNCTIONAL_SUFFIX.test(w))) return false;
+  return true;
+}
+
+// 고정 사전 대신 텍스트 자체에서 빈출 구절(2~3어절 n-gram) 추출 — 도메인 무관
+function extractPhrases(text) {
+  const counts = {};
+  // 문장 경계를 넘는 구절이 뽑히지 않도록 문장 단위로 n-gram 생성
+  splitSentences(text).forEach(sentence => {
+    const words = sentence.split(/\s+/)
+      .map(w => w.replace(/^[^가-힣A-Za-z0-9]+|[^가-힣A-Za-z0-9]+$/g, ""))
+      .filter(w => /[가-힣]/.test(w));
+    for (let size = 2; size <= 3; size++) {
+      for (let i = 0; i + size <= words.length; i++) {
+        const g = words.slice(i, i + size).join(" ");
+        if (g.length < 5 || g.length > 30) continue;
+        counts[g] = (counts[g] || 0) + 1;
+      }
+    }
+  });
+  const picked = [];
+  const overlaps = (a, b) => {
+    // 연속 2어절이 겹치면 같은 구절의 변형으로 간주
+    const bw = " " + b + " ";
+    const aw = a.split(" ");
+    for (let i = 0; i < aw.length - 1; i++) {
+      if (bw.includes(" " + aw[i] + " " + aw[i + 1] + " ")) return true;
+    }
+    return false;
+  };
+  Object.keys(counts)
+    .filter(g => counts[g] >= 2 && isReusablePhrase(g))
+    .sort((a, b) => counts[b] - counts[a] || b.length - a.length)
+    .forEach(g => {
+      if (picked.length >= 8) return;
+      if (picked.some(p => overlaps(g, p))) return;
+      picked.push(g);
+    });
+  return picked;
+}
+
+function extractEndingPhrases(sentenceList) {
+  const counts = {};
+  sentenceList.forEach(s => {
+    const m = s.match(/[가-힣]+(?=[^가-힣]*$)/);
+    if (m && m[0].length >= 2) counts[m[0]] = (counts[m[0]] || 0) + 1;
+  });
+  return Object.keys(counts)
+    // 어미로 끝나는 서술어만 — 명사(고유명사)로 끝난 문장은 종결 '표현'이 아님
+    .filter(w => counts[w] >= 2 && /(다|요|죠|음|함|됨|임|까|니|고|며|서|지|해|돼)$/.test(w))
+    .sort((a, b) => counts[b] - counts[a]).slice(0, 6);
+}
+
+function formatEndings(endings) {
+  if (!endings) return "정보 없음";
+  // '기타'(제목 줄·명사 나열 등 어미 판별 불가)는 스타일 신호가 아니므로 제외하고 재정규화
+  const entries = Object.entries(endings).filter(([k]) => k !== "기타");
+  const total = entries.reduce((a, [, v]) => a + v, 0);
+  if (!total) return "정보 없음";
+  const parts = entries
+    .map(([k, v]) => [k, v / total])
+    .filter(([, r]) => r >= 0.05)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, r]) => k + " " + Math.round(r * 100) + "%");
+  return parts.join(" · ") || "정보 없음";
+}
+
+function formatFeatures(f) {
+  if (!f) return [];
+  const out = [];
+  if (f.emojiPerSent > 0) out.push("이모지 " + f.emojiPerSent + "개/문장");
+  if (f.laughPer1000 > 0) out.push("ㅋㅋ·ㅠㅠ류 " + f.laughPer1000 + "회/1000자");
+  if (f.exclaimPerSent > 0) out.push("느낌표 " + f.exclaimPerSent + "개/문장");
+  if (f.questionRatio > 0) out.push("의문문 비율 " + Math.round(f.questionRatio * 100) + "%");
+  if (f.tildePerSent > 0) out.push("물결(~) " + f.tildePerSent + "개/문장");
+  if (f.hashtags > 0) out.push("해시태그 " + f.hashtags + "개");
+  return out;
+}
+
+/* ── AI 미사용 시 간이 스타일 근사 (제한적 — API key 설정 시 정밀 분석) ── */
+function ruleStyleApprox(text, features, polarity) {
+  const cushion = (text.match(/(것 같|인 듯|다소|약간|아무래도|어쩌면|좀 )/g) || []).length;
+  const humorous = features.laughPer1000 > 0.5 || features.emojiPerSent > 0.2;
+  return {
+    source: "rule",
+    tone: {
+      polarity: polarity == null ? "판단 불가(신호 부족)" : (polarity >= 0.65 ? "긍정적" : polarity <= 0.35 ? "부정적" : "중립"),
+      energy: "", warmth: "",
+      directness: cushion >= 3 ? "완곡한 편(쿠션어 다수)" : "",
+      quote: ""
+    },
+    humor: { present: humorous ? "가끔" : "없음", style: humorous ? "가벼운 웃음 표현(ㅋㅋ/이모지)" : "없음", quote: "" },
+    criticism: { style: cushion >= 3 ? "완곡형(추정)" : "판단 불가", cushioning: cushion >= 3 ? "쿠션어 자주 사용" : "", quote: "" },
+    praise: { style: "판단 불가", quote: "" },
+    connectives: [], emphasis: [], signature: [],
+    persona: "", audience: "", rhythm: "", avoid: []
+  };
+}
+
+function extractLeveledExamples(lines, contentType) {
+  // 캐주얼한 웹 컨텐츠는 합니다/해요 종결을 강제하지 않음
+  const casual = contentType === "SNS" || contentType === "블로그" || contentType === "마케팅";
+  const groups = [];
+  const used = {};
+  function collect(rx, label, min, max) {
+    const cands = [];
+    lines.forEach((l, idx) => {
+      if (used[idx] || !rx.test(l)) return;
+      if ((l.match(/[가-힣]/g) || []).length < 2) return;
+      const c = l.replace(/\s+/g, " ").trim();
+      if (c.length < (min || 3) || c.length > (max || 150)) return;
+      cands.push({ idx, text: c });
+    });
+    if (!cands.length) return;
+    pickEvenly(cands, 3).forEach(c => { used[c.idx] = true; });
+    groups.push({ level: label, samples: pickEvenly(cands, 3).map(c => c.text) });
+  }
+
+  HEADING_PATTERNS.forEach(hp => collect(hp[0], hp[2] + " (" + hp[1] + ")", 4, 80));
+  // 실제 사용된 글머리 기호별로 예시 그룹 생성 (예: [○], [※])
+  collectBulletMarkers(lines).forEach(marker => {
+    collect(new RegExp("^\\s*" + escapeRx(marker) + "\\s*"), marker, 6, 150);
+  });
+
+  const bodies = [];
+  lines.forEach((l, idx) => {
+    if (used[idx]) return;
+    const c = l.replace(/\s+/g, " ").trim();
+    const hangul = (c.match(/[가-힣]/g) || []).length;
+    const commas = (c.match(/[,，]/g) || []).length;
+    const tooNumeric = (c.match(/[0-9]/g) || []).length > hangul;
+    const prose = casual
+      ? /[가-힣][.!?~…ㅋㅎㅠㅜ)\]"']*$/.test(c) || /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*$/u.test(c)
+      : /(니다|합니다|습니다|해요|예요|이에요|계획|확인|분석|운영|제공|보입니다|줄입니다|판단|기반|고려)\.?$/.test(c);
+    const minHangul = casual ? 8 : 12;
+    const minLen = casual ? 12 : 20;
+    if (!tooNumeric && commas < 4 && prose && hangul >= minHangul && c.length >= minLen && c.length <= 180) {
+      bodies.push({ idx, text: c });
+    }
+  });
+  if (bodies.length) groups.push({ level: "본문", samples: pickEvenly(bodies, 3).map(c => c.text) });
+  return groups;
+}
+
+function analyze(text, name) {
+  // 표 블록을 본문에서 분리 — 표 셀 텍스트가 예시 문장·스타일 통계에 섞이지 않게 함
+  const { body, tables } = splitTables(text);
+  const lines = body.replace(/\r/g, "").split("\n").map(l => l.trim()).filter(Boolean);
+  const sentenceList = splitSentences(body);
+  const sentenceStats = analyzeSentenceStats(sentenceList);
+  const avgLen = sentenceStats.avgLen;
+  const endingInfo = analyzeEndings(sentenceList);
+  const features = analyzeFeatures(body, sentenceList);
+  const nominal = (body.match(/(함\.|됨\.|것\.|및|등)/g) || []).length;
+  const actionN = (body.match(RX.action) || []).length;
+  const causalN = (body.match(RX.causal) || []).length;
+  const emoN = (body.match(RX.emotional) || []).length;
+  let tone, toneDesc;
+  if (actionN + causalN > emoN * 3) {
+    tone = "보고서형";
+    toneDesc = "격식 있고 객관적인 구조형 스타일";
+  } else if (emoN > actionN) {
+    tone = "서술형";
+    toneDesc = "주관적 감성과 개인 경험이 드러나는 스타일";
+  } else {
+    tone = "일반형";
+    toneDesc = "중립적이고 범용적인 스타일";
+  }
+  // 우연히 한 줄 걸린 패턴은 서식으로 보지 않음 — 2줄 이상 반복될 때만 인정
+  const headings = [];
+  HEADING_PATTERNS.forEach(hp => {
+    if (lines.filter(l => isHeadingLine(l, hp[0])).length >= 2) headings.push({ label: hp[1], pattern: hp[2] });
+  });
+  // 글머리표는 패턴 그룹명이 아니라 실제 사용된 기호를 빈도순으로 보고
+  const bullets = collectBulletMarkers(lines);
+  const contentType = detectContentType(body, {
+    endings: endingInfo.ratios, features,
+    actionN, causalN, nominalN: nominal,
+    bullets, headings, avgLen
+  });
+  const emotionalWords = (body.match(RX.emotional) || []).filter((v, i, a) => a.indexOf(v) === i).slice(0, 5);
+  const avoid = emoN === 0 ? ["감정적 표현", "사적 대명사"] : ["감정 표현: " + emotionalWords.join(", ")];
+  return {
+    id: "p" + Date.now(),
+    name: name || "새 스타일",
+    savedAt: null,
+    version: 4,
+    contentType,
+    toneDesc,
+    tone,
+    ending: endingInfo.dominant,
+    endings: endingInfo.ratios,
+    features,
+    avgLen,
+    sentenceStats,
+    starters: analyzeStarters(sentenceList),
+    midConnectives: analyzeMidConnectives(body, sentenceList.length),
+    polarity: analyzePolarity(body),
+    punctStyle: analyzePunctStyle(sentenceList),
+    sampleSentences: pickSampleSentences(sentenceList),
+    tableStyle: analyzeTables(tables),
+    headings,
+    bullets,
+    avoid,
+    phrases: extractPhrases(body),
+    endingPhrases: extractEndingPhrases(sentenceList),
+    causal: topMatches(text, RX.causal, 8),
+    action: topMatches(text, RX.action, 10),
+    negative: topMatches(text, RX.negative, 6),
+    connective: topMatches(text, RX.connective, 8),
+    adverb: topMatches(text, RX.adverb, 8),
+    noun: topMatches(text, RX.noun, 12),
+    examples: extractLeveledExamples(lines, contentType),
+    llm: null
+  };
+}
+
+function renderExamples(ex) {
+  if (!ex || !ex.length) return "  없음";
+  if (ex[0] && ex[0].samples) {
+    return ex.map(g => "  [" + g.level + "]\n" + g.samples.map(s => "    - " + s).join("\n")).join("\n");
+  }
+  return "  없음";
+}
+
+function formatStarters(starters) {
+  if (!starters || !starters.length) return "";
+  return starters.map(s => s.w + "(" + Math.round(s.r * 100) + "%)").join(" · ");
+}
+
+function formatRhythm(p) {
+  let s = "평균 " + Math.round(p.avgLen) + "어절";
+  const st = p.sentenceStats;
+  if (st) {
+    const parts = [];
+    if (st.shortRatio > 0) parts.push("짧은 문장 " + Math.round(st.shortRatio * 100) + "%");
+    if (st.longRatio > 0) parts.push("긴 문장 " + Math.round(st.longRatio * 100) + "%");
+    if (parts.length) s += " (" + parts.join(" · ") + ")";
+  }
+  return s;
+}
+
+// LLM 스타일 분석 결과를 표시용 라인 배열로 (빈 값은 생략)
+function styleLines(l) {
+  const out = [];
+  const add = (label, v) => { if (v && v.trim()) out.push("- " + label + ": " + v.trim()); };
+  const q = v => (v && v.trim()) ? ' — "' + v.trim() + '"' : "";
+  if (l.tone) {
+    add("톤", l.tone.polarity + q(l.tone.quote));
+    add("에너지", l.tone.energy);
+    add("온도", l.tone.warmth);
+    add("직설성", l.tone.directness);
+  }
+  if (l.humor && l.humor.style && l.humor.style !== "없음") add("유머", l.humor.present + " · " + l.humor.style + q(l.humor.quote));
+  else if (l.humor && l.humor.present === "없음") out.push("- 유머: 없음");
+  if (l.criticism && l.criticism.style && l.criticism.style !== "비판 없음" && l.criticism.style !== "판단 불가") {
+    add("비판 방식", l.criticism.style + (l.criticism.cushioning ? " · " + l.criticism.cushioning : "") + q(l.criticism.quote));
+  }
+  if (l.praise && l.praise.style && l.praise.style !== "칭찬 없음" && l.praise.style !== "판단 불가") add("칭찬 방식", l.praise.style + q(l.praise.quote));
+  if (l.connectives && l.connectives.length) add("연결어", l.connectives.join(", "));
+  if (l.emphasis && l.emphasis.length) add("강조 방식", l.emphasis.join(", "));
+  if (l.signature && l.signature.length) add("시그니처 표현", l.signature.join(", "));
+  add("화자", l.persona);
+  add("독자/호칭", l.audience);
+  add("문장 리듬", l.rhythm);
+  return out;
+}
+
+// 사용자가 직접 수정한 기술서가 있으면 그것을 우선 사용
+function summarize(p) {
+  return p.customSummary || generateSummary(p);
+}
+
+function generateSummary(p) {
+  const j = a => a && a.length ? a.join(", ") : "없음";
+  const hd = p.headings.length ? p.headings.map((h, i) => "  Level " + (i + 1) + " (" + h.label + "): " + h.pattern).join("\n") : "  미감지";
+  const bl = p.bullets.length ? p.bullets.map((b, i) => "  " + (i + 1) + "순위: " + b).join("\n") : "  미감지";
+  const feat = formatFeatures(p.features);
+  let out = "";
+
+  // 1. 스타일 (해석적 정보 우선)
+  if (p.llm) {
+    const lines = styleLines(p.llm);
+    if (lines.length) {
+      out += (p.llm.source === "rule" ? "[스타일 — 기본 분석 (API key 설정 시 정밀 분석)]" : "[스타일 (AI 분석)]") + "\n" + lines.join("\n") + "\n\n";
+    }
+  }
+
+  // 2. 연결어·말버릇 (정량)
+  const starterStr = formatStarters(p.starters);
+  const habitLines = [];
+  if (starterStr) habitLines.push("- 문장 시작 습관: " + starterStr);
+  if (p.midConnectives && Object.keys(p.midConnectives).length) {
+    habitLines.push("- 연결어미: " + Object.entries(p.midConnectives).map(([k, v]) => k + " " + v + "회/문장").join(" · "));
+  }
+  if (p.endingPhrases && p.endingPhrases.length) habitLines.push("- 자주 쓰는 종결: " + p.endingPhrases.join(", "));
+  if (p.phrases && p.phrases.length) habitLines.push("- 자주 쓰는 구절: " + p.phrases.join(" / "));
+  if (habitLines.length) out += "[연결어·말버릇]\n" + habitLines.join("\n") + "\n\n";
+
+  // 3. 기본 정량 정보
+  const punctStr = formatPunct(p.punctStyle);
+  out += "[기본 정보]\n- 콘텐츠 유형: " + (p.contentType || "일반") +
+    "\n- 어조/매너: " + p.toneDesc +
+    "\n- 종결어미: " + (p.endings ? formatEndings(p.endings) : p.ending) +
+    (punctStr ? "\n- 문장 끝 기호: " + punctStr : "") +
+    "\n- 문장 리듬: " + formatRhythm(p) + "\n\n";
+  if (feat.length) out += "[표현 습관]\n- " + feat.join("\n- ") + "\n\n";
+
+  // 4. 서식·선호 표현
+  out += "[서식 구조]\n- 제목 단계:\n" + hd + "\n- 글머리표:\n" + bl + "\n";
+  if (p.tableStyle) {
+    out += "- 표 사용: " + p.tableStyle.count + "개" +
+      (p.tableStyle.avgRows ? " (평균 " + p.tableStyle.avgRows + "행 × " + p.tableStyle.avgCols + "열)" : "") +
+      ", 표 안 스타일: " + p.tableStyle.cellStyle +
+      (p.llm && p.llm.tableUsage && p.llm.tableUsage !== "없음" ? "\n- 표 용도: " + p.llm.tableUsage : "") + "\n";
+  }
+  out += "\n";
+  out += "[선호 표현]\n- 인과관계: " + j(p.causal) + "\n- 업무 동사: " + j(p.action) + "\n- 연결어미: " + j(p.connective) + "\n- 부사: " + j(p.adverb) + "\n\n";
+
+  // 5. 예시
+  out += "[예시 문장]\n" + renderExamples(p.examples);
+  return out;
+}
+
+const ENDPOINTS = {
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemma-4-31b-it", keyField: "orKey", modelField: "orModel" },
+  litellm: { url: "https://llm-gw.hancom.com/v1/chat/completions", model: "claude-sonnet-4-6", keyField: "llKey", modelField: "llModel" }
+};
+
+const REWRITE_RULES =
+  "[지침]\n" +
+  "1. 의미와 정보는 그대로 유지하고, 원문에 없는 내용을 추가하지 마세요.\n" +
+  "2. 가장 중요: 결과물이 AI가 쓴 듯한 매끄럽고 정돈된 스타일(균일한 문장 길이, 형식적인 연결어, 과도하게 깔끔한 정리)가 되면 실패입니다. [실제 문장 표본]의 사람이 직접 쓴 것처럼, 그 사람의 리듬·습관·다듬어지지 않은 자연스러움을 재현하세요.\n" +
+  "3. 종결어미는 프로파일의 비율 분포를 최우선으로 따르세요. 예시 문장이나 시그니처 표현에 특정 어미(예: ~함, ~하였음)가 많더라도 전체 문장을 한 가지 어미로 통일하면 실패입니다 — 반드시 비율대로 섞으세요. 문장 끝 기호, 문장 길이 분포, 이모지·느낌표 빈도도 통계에 맞게 재현하고, 통계에 없는 기호나 표현을 새로 만들지 마세요.\n" +
+  "4. 문장 시작 습관, 연결어미 습관, 시그니처 표현을 표본에서처럼 자연스럽게 쓰세요.\n" +
+  "5. 칭찬하거나 비판해야 할 대목이 있으면 반드시 위에 기술된 방식대로 표현하세요.\n" +
+  "6. 변환된 텍스트만 출력하세요.";
+
+function buildCombinedLevels(p) {
+  const levels = [];
+  (p.headings || []).forEach((h, i) => {
+    levels.push({ type: "heading", index: i, label: h.label || "제목", pattern: h.pattern || h.label || ("Level " + (i + 1)) });
+  });
+  (p.bullets || []).forEach((b, i) => {
+    levels.push({ type: "bullet", index: i, label: (i + 1) + "순위 글머리표", pattern: b });
+  });
+  return levels;
+}
+
+function buildLevelInstruction(p, levelOffset) {
+  levelOffset = parseInt(levelOffset, 10) || 0;
+  const levels = buildCombinedLevels(p);
+  if (!levelOffset || !levels[levelOffset]) return "";
+  const startLevel = levels[levelOffset];
+  if (startLevel.type === "heading") {
+    return "\n\n[위계 시작 지시]\n변환할 텍스트의 최상위는 프로파일의 Level 1 (" + startLevel.pattern + ") 형식으로 시작합니다. 그보다 상위 제목 형식은 사용하지 마세요.";
+  }
+  return "\n\n[위계 시작 지시]\n제목 형식은 사용하지 않습니다. 글머리표 " + startLevel.pattern + " 이 최상위 항목입니다. 이보다 상위 글머리표나 제목 형식은 사용하지 마세요.";
+}
+
+function buildPrompt(text, p, levelOffset) {
+  const levelInstruction = buildLevelInstruction(p, levelOffset);
+  // 사용자가 직접 수정한 기술서가 있으면 자동 생성 프로파일 대신 그것을 사용
+  if (p.customSummary) {
+    let cs = "당신은 특정인의 글을 그대로 흉내 내는 스타일 모사 전문가입니다. " +
+      "아래 [스타일 기술서]와 [실제 문장 표본]의 사람이 되어 [변환할 텍스트]를 다시 쓰세요.\n\n";
+    if (p.sampleSentences && p.sampleSentences.length) {
+      cs += "## [실제 문장 표본 — 어휘·리듬 참고용. 종결어미는 프로파일의 비율 분포를 따를 것]\n" + p.sampleSentences.map(x => "- " + x).join("\n") + "\n\n";
+    }
+    cs += "## [스타일 기술서 — 사용자가 확인·수정한 스타일 정의]\n" + p.customSummary + levelInstruction +
+      "\n\n---\n\n[변환할 텍스트]\n" + text + "\n\n" + REWRITE_RULES;
+    return cs;
+  }
+  const j = a => a && a.length ? a.join(", ") : "없음";
+  const feat = formatFeatures(p.features);
+  const avoidAll = (p.avoid || []).concat((p.llm && p.llm.avoid) || []);
+  const punctStr = formatPunct(p.punctStyle);
+  let s = "당신은 특정인의 글을 그대로 흉내 내는 스타일 모사 전문가입니다. " +
+    "아래 [실제 문장 표본]을 쓴 사람이 [변환할 텍스트]의 내용을 직접 썼다면 어떻게 썼을지, 그 사람이 되어 다시 쓰세요.\n\n";
+
+  // 실제 문장 표본을 최우선으로 제시 — 설명보다 표본 모사가 우선
+  if (p.sampleSentences && p.sampleSentences.length) {
+    s += "## [실제 문장 표본 — 어휘·리듬 참고용. 종결어미는 프로파일의 비율 분포를 따를 것]\n" + p.sampleSentences.map(x => "- " + x).join("\n") + "\n\n";
+  }
+
+  s += "## [스타일 프로파일]\n- 콘텐츠 유형: " + (p.contentType || "일반") +
+    "\n- 어조/매너: " + p.toneDesc +
+    "\n- 종결어미 비율: " + (p.endings ? formatEndings(p.endings) : p.ending) +
+    (punctStr ? "\n- 문장 끝 기호 습관: " + punctStr : "") +
+    "\n- 문장 리듬: " + formatRhythm(p) +
+    "\n- 피해야 할 표현: " + j(avoidAll);
+  if (feat.length) s += "\n- 표현 습관: " + feat.join(", ");
+  if (p.tableStyle) {
+    s += "\n- 표 사용 습관: 표 " + p.tableStyle.count + "개" +
+      (p.tableStyle.avgRows ? " (평균 " + p.tableStyle.avgRows + "행 × " + p.tableStyle.avgCols + "열)" : "") +
+      ", 표 안 스타일는 " + p.tableStyle.cellStyle +
+      (p.llm && p.llm.tableUsage && p.llm.tableUsage !== "없음" ? ", 용도: " + p.llm.tableUsage : "");
+  }
+
+  // 톤·유머·비판·칭찬 스타일 — 인용문은 "이 사람이라면 이렇게 쓴다" 예시로 사용
+  if (p.llm) {
+    const l = p.llm;
+    const q = v => (v && v.trim()) ? ' (실제 예: "' + v.trim() + '")' : "";
+    const lines = [];
+    if (l.tone && l.tone.polarity) lines.push("- 기본 톤: " + l.tone.polarity + q(l.tone.quote));
+    if (l.tone && l.tone.energy) lines.push("- 에너지: " + l.tone.energy);
+    if (l.tone && l.tone.warmth) lines.push("- 온도: " + l.tone.warmth);
+    if (l.tone && l.tone.directness) lines.push("- 직설성: " + l.tone.directness);
+    if (l.humor && l.humor.style && l.humor.style !== "없음") lines.push("- 유머: " + l.humor.present + ", " + l.humor.style + q(l.humor.quote));
+    if (l.criticism && l.criticism.style && l.criticism.style !== "비판 없음" && l.criticism.style !== "판단 불가") {
+      lines.push("- 비판할 때: " + l.criticism.style + (l.criticism.cushioning ? ", " + l.criticism.cushioning : "") + q(l.criticism.quote));
+    }
+    if (l.praise && l.praise.style && l.praise.style !== "칭찬 없음" && l.praise.style !== "판단 불가") lines.push("- 칭찬할 때: " + l.praise.style + q(l.praise.quote));
+    if (l.emphasis && l.emphasis.length) lines.push("- 강조 방식: " + l.emphasis.join(", "));
+    if (lines.length) s += "\n\n## [톤과 스타일]\n" + lines.join("\n");
+    const who = [];
+    if (l.persona) who.push("- 화자: " + l.persona);
+    if (l.audience) who.push("- 독자/호칭: " + l.audience);
+    if (l.rhythm) who.push("- 문장 리듬: " + l.rhythm);
+    if (l.signature && l.signature.length) who.push("- 시그니처 표현: " + l.signature.join(", "));
+    if (who.length) s += "\n\n## [화자 특성]\n" + who.join("\n");
+  }
+
+  // 연결어 습관 (데이터 기반)
+  const connLines = [];
+  const starterStr = formatStarters(p.starters);
+  if (starterStr) connLines.push("- 문장 시작 습관: " + starterStr);
+  if (p.midConnectives && Object.keys(p.midConnectives).length) {
+    connLines.push("- 연결어미 습관: " + Object.entries(p.midConnectives).map(([k, v]) => k + " " + v + "회/문장").join(", "));
+  }
+  if (p.llm && p.llm.connectives && p.llm.connectives.length) connLines.push("- 자주 쓰는 연결·전환 표현: " + p.llm.connectives.join(", "));
+  if (connLines.length) s += "\n\n## [연결어 습관]\n" + connLines.join("\n");
+
+  s += "\n\n## [선호 표현]\n- 자주 쓰는 구절: " + j(p.phrases) +
+    "\n- 자주 쓰는 종결 표현: " + j(p.endingPhrases) +
+    "\n- 인과관계: " + j(p.causal) + "\n- 업무 동사: " + j(p.action) + "\n- 연결어미: " + j(p.connective) + "\n- 부사: " + j(p.adverb) + "\n- 핵심 명사: " + j(p.noun) +
+    "\n\n## [서식 예시]\n" + renderExamples(p.examples) + levelInstruction +
+    "\n\n---\n\n[변환할 텍스트]\n" + text + "\n\n" + REWRITE_RULES;
+  return s;
+}
+
+async function llmRewrite(text, profile, signal, levelOffset) {
+  const prov = ENDPOINTS[settings.provider || "openrouter"];
+  const key = settings[prov.keyField];
+  const model = settings[prov.modelField] || prov.model;
+  if (!key) return { text: ruleRewrite(text, profile), note: "API key 없음 - 규칙 기반 변환" };
+  const res = await fetch(prov.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+    body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: "user", content: buildPrompt(text, profile, levelOffset) }] }),
+    signal
+  });
+  if (!res.ok) return { text: ruleRewrite(text, profile), note: "LLM 실패(" + res.status + ")" };
+  const j = await res.json();
+  const out = j.choices?.[0]?.message?.content;
+  return { text: (out || text).trim(), note: "LLM 변환 완료 (" + model + ")" };
+}
+
+function ruleRewrite(text, p) {
+  let t = text.trim();
+  if (p.ending.indexOf("합니다체") >= 0) t = t.replace(/해요(?=[.!?\s]|$)/g, "합니다");
+  return t;
+}
+
+/* ── LLM 주도 스타일 분석: 톤·유머·비판·칭찬 스타일을 원문 인용과 함께 추출 ── */
+
+// 장문·다중 자료 대응: 앞부분만 자르지 않고 각 자료(청크)에서 앞/중간/뒤를 균등 샘플링
+function sampleForLLM(text, budget) {
+  budget = budget || 10000;
+  if (text.length <= budget) return text;
+  const chunks = text.split(/\n\n(?=\[)/); // buildLearningText가 만든 [자료명] 경계
+  const per = Math.max(Math.floor(budget / chunks.length), 800);
+  return chunks.map(c => {
+    if (c.length <= per) return c;
+    const third = Math.floor(per / 3);
+    const mid = Math.floor(c.length / 2);
+    return c.slice(0, third) + "\n…(중략)…\n" +
+      c.slice(mid - Math.floor(third / 2), mid + Math.ceil(third / 2)) + "\n…(중략)…\n" +
+      c.slice(c.length - third);
+  }).join("\n\n");
+}
+
+const STYLE_JSON_SCHEMA =
+  '{\n' +
+  ' "tone": {"polarity":"긍정적|중립|부정적|냉소적 중 하나 + 짧은 설명","energy":"차분함~격정적 사이에서의 위치","warmth":"건조함~다정함 사이에서의 위치","directness":"완곡함~직설적 사이에서의 위치","quote":"근거가 되는 원문 문장"},\n' +
+  ' "humor": {"present":"자주|가끔|없음","style":"자기비하|과장|말장난|풍자·비꼼|드립|상황유머|없음","quote":"실제 농담 문장 인용"},\n' +
+  ' "criticism": {"style":"직설형|완곡형|근거제시형|비꼬는형|비판 없음","cushioning":"쿠션어 사용 여부와 예시(예: ~인 것 같다, 다소, 아쉽게도)","quote":"실제 비판 문장 인용"},\n' +
+  ' "praise": {"style":"구체적 근거형|감탄사형|절제된 인정형|과장형|칭찬 없음","quote":"실제 칭찬 문장 인용"},\n' +
+  ' "connectives": ["자주 쓰는 연결어·전환 표현 (원문에서 발견한 것만)"],\n' +
+  ' "emphasis": ["강조하는 방식 (반복, 따옴표, 진짜/정말 같은 부사, 반문 등)"],\n' +
+  ' "signature": ["이 사람 특유의 말버릇·시그니처 표현 3~8개 (원문 인용)"],\n' +
+  ' "tableUsage": "글에 〔표〕 블록이 있으면 표를 주로 어떤 용도로 쓰는지(결재선, 항목 정리, 데이터 비교 등). 없으면 \\"없음\\"",\n' +
+  ' "persona": "화자의 성격과 태도 한 줄",\n' +
+  ' "audience": "상정 독자와 호칭 방식",\n' +
+  ' "rhythm": "문장 리듬과 호흡의 특징",\n' +
+  ' "avoid": ["이 스타일와 어울리지 않는 표현 2~4개"]\n' +
+  '}';
+
+function normalizeStyleResult(parsed) {
+  const s = v => (typeof v === "string" ? v.trim() : (v == null ? "" : String(v)));
+  const arr = (v, n) => Array.isArray(v) ? v.map(x => s(x)).filter(Boolean).slice(0, n || 8) : [];
+  const o = v => (v && typeof v === "object" && !Array.isArray(v)) ? v : {};
+  const t = o(parsed.tone), h = o(parsed.humor), c = o(parsed.criticism), pr = o(parsed.praise);
+  return {
+    source: "ai",
+    tone: { polarity: s(t.polarity), energy: s(t.energy), warmth: s(t.warmth), directness: s(t.directness), quote: s(t.quote) },
+    humor: { present: s(h.present), style: s(h.style), quote: s(h.quote) },
+    criticism: { style: s(c.style), cushioning: s(c.cushioning), quote: s(c.quote) },
+    praise: { style: s(pr.style), quote: s(pr.quote) },
+    connectives: arr(parsed.connectives, 8),
+    emphasis: arr(parsed.emphasis, 6),
+    signature: arr(parsed.signature, 8),
+    tableUsage: s(parsed.tableUsage),
+    persona: s(parsed.persona),
+    audience: s(parsed.audience),
+    rhythm: s(parsed.rhythm),
+    avoid: arr(parsed.avoid, 4)
+  };
+}
+
+async function llmAnalyzeStyle(text, signal) {
+  const prov = ENDPOINTS[settings.provider || "openrouter"];
+  const key = settings[prov.keyField];
+  if (!key) return null;
+  const model = settings[prov.modelField] || prov.model;
+  const prompt = "당신은 한국어 스타일 분석 전문가입니다. 다음 글의 스타일을 분석해 아래 JSON 스키마로만 답하세요. JSON 외 다른 텍스트는 출력하지 마세요.\n\n" +
+    "[규칙]\n" +
+    "- 모든 quote 필드에는 반드시 원문에서 그대로 복사한 문장을 넣으세요.\n" +
+    "- 해당 특징이 원문에 없으면 quote는 빈 문자열로, 관련 style은 \"없음\"으로 하세요.\n" +
+    "- 추측하지 말고 원문에 근거한 것만 기술하세요.\n" +
+    "- connectives, signature, habits에는 고유명사·제품명·프로젝트명·사업명 등 이 글의 주제에 종속된 단어를 넣지 마세요. 다른 주제의 글에도 그대로 쓸 수 있는 표현 패턴만 넣으세요.\n\n" +
+    STYLE_JSON_SCHEMA +
+    "\n\n[분석할 글]\n" + sampleForLLM(text);
+  try {
+    const res = await fetch(prov.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] }),
+      signal
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const out = (j.choices?.[0]?.message?.content || "").trim();
+    const m = out.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    return normalizeStyleResult(JSON.parse(m[0]));
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    return null;
+  }
+}
+
+/* ─────────────────────────────
+   학습 자료 첨부 (파일 / URL)
+   ───────────────────────────── */
+async function addLearningFiles() {
+  const paths = await window.geulfit.selectLearningFiles();
+  paths.forEach(path => {
+    if (!learningSources.some(src => src.type === "file" && src.value === path)) {
+      learningSources.push({ type: "file", value: path });
+    }
+  });
+  renderLearningSources();
+}
+
+function addLearningUrl() {
+  const input = document.getElementById("learnUrl");
+  const value = input.value.trim();
+  const st = document.getElementById("learnStatus");
+  if (!value) {
+    st.textContent = "추가할 URL을 입력하세요.";
+    return;
+  }
+  try {
+    const url = new URL(value);
+    if (!/^https?:$/.test(url.protocol)) throw new Error("http/https only");
+    if (!learningSources.some(src => src.type === "url" && src.value === url.href)) {
+      learningSources.push({ type: "url", value: url.href });
+    }
+    input.value = "";
+    renderLearningSources();
+  } catch (_) {
+    st.textContent = "URL 형식을 확인하세요.";
+  }
+}
+
+function removeLearningSource(index) {
+  learningSources.splice(index, 1);
+  renderLearningSources();
+}
+
+function renderLearningSources() {
+  const box = document.getElementById("learnSources");
+  if (!box) return;
+  if (!learningSources.length) {
+    box.innerHTML = '<div class="muted">아직 추가한 자료가 없어요.</div>';
+    return;
+  }
+  box.innerHTML = "";
+  learningSources.forEach((src, index) => {
+    const item = document.createElement("div");
+    item.className = "source-item";
+    const label = src.type === "url" ? src.value : src.value.split(/[\\/]/).pop();
+    item.innerHTML =
+      '<span class="muted">' + (src.type === "url" ? "URL" : "FILE") + '</span>' +
+      '<span class="name" title="' + esc(src.value) + '">' + esc(label) + '</span>' +
+      '<button onclick="removeLearningSource(' + index + ')" title="삭제">×</button>';
+    box.appendChild(item);
+  });
+}
+
+async function buildLearningText(baseText) {
+  if (!learningSources.length) return { text: baseText, failNote: "" };
+  const st = document.getElementById("learnStatus");
+  st.textContent = "자료를 읽고 있어요.";
+  const results = await window.geulfit.readLearningSources(learningSources);
+  const ok = results.filter(item => item.ok && item.text);
+  const failed = results.filter(item => !item.ok || !item.text);
+  const chunks = [];
+  if (baseText) chunks.push("[직접 입력]\n" + baseText);
+  ok.forEach(item => {
+    const label = item.type === "url" ? item.value : item.value.split(/[\\/]/).pop();
+    chunks.push("[" + label + "]\n" + item.text);
+  });
+  let failNote = "";
+  if (failed.length) {
+    failNote = " / 읽지 못한 자료 " + failed.length + "개: " +
+      failed.map(f => {
+        const label = f.type === "url" ? f.value : f.value.split(/[\\/]/).pop();
+        return label + (f.error ? " — " + f.error : " — 내용을 읽을 수 없어요");
+      }).join(", ");
+  }
+  return { text: limitLearningText(chunks.join("\n\n")), failNote };
+}
+
+function limitLearningText(text) {
+  text = String(text || "");
+  if (text.length <= MAX_LEARNING_TEXT_CHARS) return text;
+  const head = Math.floor(MAX_LEARNING_TEXT_CHARS * 0.55);
+  const tail = MAX_LEARNING_TEXT_CHARS - head;
+  return text.slice(0, head) + "\n\n[...omitted for stability...]\n\n" + text.slice(text.length - tail);
+}
+
+let pending=null;
+let analyzeSeq=0;
+let lastGeneratedSummary="";
+let analyzeAbortController=null;
+let convertAbortController=null;
+let analyzeCancelRequested=false;
+
+function setAnalyzeRunning(running) {
+  const runBtn=document.getElementById("analyzeRunBtn");
+  const cancelBtn=document.getElementById("analyzeCancelBtn");
+  if(runBtn) runBtn.disabled=running;
+  if(cancelBtn) cancelBtn.style.display=running?"block":"none";
+}
+
+function setConvertRunning(running) {
+  const runBtn=document.getElementById("convertRunBtn");
+  const cancelBtn=document.getElementById("convertCancelBtn");
+  if(runBtn) runBtn.disabled=running;
+  if(cancelBtn) cancelBtn.style.display=running?"block":"none";
+}
+
+function isAbortError(error) {
+  return !!error && (error.name==="AbortError" || /aborted|abort/i.test(error.message || ""));
+}
+
+function cancelAnalyze() {
+  analyzeCancelRequested=true;
+  const st=document.getElementById("learnStatus");
+  if(st) st.textContent="분석을 멈추는 중이에요.";
+  if(analyzeAbortController) analyzeAbortController.abort();
+}
+
+function cancelConvert() {
+  const st=document.getElementById("convertStatus");
+  if(st) st.textContent="적용을 멈추는 중이에요.";
+  if(convertAbortController) convertAbortController.abort();
+}
+
+// 분석 요약 텍스트를 [섹션]/키:값 구조의 읽기 좋은 HTML로 렌더링 (저장 텍스트는 그대로)
+function renderSummaryHTML(text){
+  const out=[];
+  String(text||"").split("\n").forEach(line=>{
+    const t=line.trim();
+    if(!t) return;
+    const sec=t.match(/^\[(.+)\]$/);
+    if(sec){out.push('<div class="sum-sec">'+esc(sec[1])+'</div>');return;}
+    const indent=(line.match(/^\s*/)[0]||"").length;
+    if(indent<2){
+      const kv=t.match(/^-\s*([^:：]{1,14}):\s*(.+)$/);
+      if(kv){out.push('<div class="sum-row"><span class="sum-k">'+esc(kv[1])+'</span><span class="sum-v">'+esc(kv[2])+'</span></div>');return;}
+    }
+    const cls=indent>=4?"sum-line sum-indent2":indent>=2?"sum-line sum-indent":"sum-line";
+    out.push('<div class="'+cls+'">'+esc(t)+'</div>');
+  });
+  return out.join("");
+}
+
+function setAnalyzeSummary(txt){
+  const ta=document.getElementById("analyzeSummary");
+  const view=document.getElementById("analyzeView");
+  ta.value=txt;
+  lastGeneratedSummary=txt;
+  view.innerHTML=renderSummaryHTML(txt);
+  // 새 결과는 항상 보기 모드로
+  ta.style.display="none"; view.style.display="block";
+  const btn=document.getElementById("summaryEditBtn");
+  if(btn) btn.textContent="편집";
+}
+
+function toggleSummaryEdit(){
+  const ta=document.getElementById("analyzeSummary");
+  const view=document.getElementById("analyzeView");
+  const btn=document.getElementById("summaryEditBtn");
+  const editing=ta.style.display!=="none";
+  if(editing){
+    view.innerHTML=renderSummaryHTML(ta.value);
+    ta.style.display="none"; view.style.display="block"; btn.textContent="편집";
+  } else {
+    ta.style.display="block"; view.style.display="none"; btn.textContent="미리보기";
+  }
+}
+
+async function runAnalyze() {
+  const st=document.getElementById("learnStatus");
+  const directText=document.getElementById("learnInput").value.trim();
+  analyzeCancelRequested=false;
+  setAnalyzeRunning(true);
+  // URL 입력칸에 쓰고 'URL 추가'를 누르지 않은 채 분석하는 경우 자동 추가
+  if(document.getElementById("learnUrl").value.trim()) addLearningUrl();
+  let text, failNote;
+  try {
+    ({ text, failNote } = await buildLearningText(directText));
+  } catch(e) {
+    setAnalyzeRunning(false);
+    st.textContent="자료를 읽지 못했어요: "+e.message;
+    return;
+  }
+  if(analyzeCancelRequested){
+    setAnalyzeRunning(false);
+    st.textContent="분석을 멈췄어요.";
+    return;
+  }
+  if(!text){setAnalyzeRunning(false);st.textContent="분석할 글이나 자료가 없어요."+(failNote||"");return;}
+  const name=document.getElementById("learnName").value.trim()||"새 스타일";
+  const seq=++analyzeSeq;
+  pending=analyze(text,name);
+  setAnalyzeSummary(generateSummary(pending));
+  document.getElementById("analyzeResult").style.display="block";
+  const baseStatus="분석했어요. ("+text.length.toLocaleString()+"자)"+(failNote||"");
+  st.textContent=baseStatus;
+
+  // API key가 있으면 AI 스타일 분석(주 엔진), 없으면 간이 근사 폴백
+  const prov=ENDPOINTS[settings.provider||"openrouter"];
+  if(!settings[prov.keyField]){
+    pending.llm=ruleStyleApprox(text,pending.features,pending.polarity);
+    setAnalyzeSummary(generateSummary(pending));
+    setAnalyzeRunning(false);
+    st.textContent=baseStatus+" · API key를 넣으면 더 자세히 분석할 수 있어요.";
+    return;
+  }
+  st.textContent=baseStatus+" · AI가 스타일을 더 살펴보고 있어요.";
+  analyzeAbortController=new AbortController();
+  let llm=null;
+  try {
+    llm=await llmAnalyzeStyle(text, analyzeAbortController.signal);
+  } catch(e) {
+    if(isAbortError(e)){
+      st.textContent="분석을 멈췄어요.";
+      pending=null;
+      document.getElementById("analyzeResult").style.display="none";
+      return;
+    }
+    throw e;
+  } finally {
+    analyzeAbortController=null;
+    setAnalyzeRunning(false);
+  }
+  if(seq!==analyzeSeq||!pending) return; // 재분석/저장으로 무효화된 결과는 폐기
+  if(!llm) pending.llm=ruleStyleApprox(text,pending.features,pending.polarity);
+  else pending.llm=llm;
+  // 사용자가 결과를 수정하는 중이면 덮어쓰지 않음
+  const ta=document.getElementById("analyzeSummary");
+  const userEdited=ta.value.trim()!==lastGeneratedSummary.trim();
+  if(!userEdited) setAnalyzeSummary(generateSummary(pending));
+  st.textContent=baseStatus+(llm
+    ? (userEdited?" · AI 분석이 끝났어요. 수정 중인 내용은 그대로 뒀어요.":" · AI 분석을 반영했어요.")
+    : " · AI 분석에 실패해서 기본 분석으로 대체했어요.");
+}
+
+function saveProfile() {
+  if(!pending) return;
+  pending.name=document.getElementById("learnName").value.trim()||pending.name;
+  // 사용자가 분석 결과를 수정했으면 수정본을 스타일 기술서로 저장 (변환에 그대로 사용)
+  const edited=document.getElementById("analyzeSummary").value.trim();
+  pending.customSummary=(edited && edited!==lastGeneratedSummary.trim())?edited:null;
+  pending.savedAt=Date.now();
+  profiles.push(pending);
+  saveProfiles();
+  ensurePreviewSentence(pending); // 대표 문장 미리 생성
+  pending=null;
+  document.getElementById("analyzeResult").style.display="none";
+  document.getElementById("learnStatus").textContent="저장했어요.";
+  refreshProfileSelect();
+}
+
+function onConvertProfileChange() {
+  const box=document.getElementById("profileLevelBox");
+  const sel=document.getElementById("levelStart");
+  const hint=document.getElementById("levelStartHint");
+  const pid=document.getElementById("profileSelect").value;
+  const p=profiles.find(x=>x.id===pid);
+  if(!box||!sel||!hint||!p){
+    if(box) box.style.display="none";
+    return;
+  }
+  const levels=buildCombinedLevels(p);
+  sel.innerHTML="";
+  if(!levels.length){
+    box.style.display="none";
+    return;
+  }
+  levels.forEach((lv, i)=>{
+    const option=document.createElement("option");
+    option.value=String(i);
+    option.textContent="Level "+(i+1)+"부터 · "+(lv.type==="heading"?"제목 ":"글머리표 ")+(lv.pattern||lv.label);
+    sel.appendChild(option);
+  });
+  hint.textContent="선택한 위계보다 상위 제목/글머리표는 변환 결과에 쓰지 않아요.";
+  box.style.display="block";
+}
+
+async function runConvert() {
+  const st=document.getElementById("convertStatus");
+  const prog=document.getElementById("convertProgress");
+  const result=document.getElementById("convertResult");
+  const text=document.getElementById("convertInput").value.trim();
+  if(!text){st.textContent="바꿀 글을 입력해 주세요.";return;}
+  const pid=document.getElementById("profileSelect").value;
+  const p=profiles.find(x=>x.id===pid);
+  if(!p){st.textContent="먼저 스타일을 만들어 주세요.";return;}
+  setConvertRunning(true);
+  result.style.display="none"; prog.style.display="block"; st.textContent="글을 바꾸고 있어요.";
+  try {
+    convertAbortController=new AbortController();
+    const levelOffset=parseInt((document.getElementById("levelStart")||{}).value,10)||0;
+    const r=await llmRewrite(text,p,convertAbortController.signal,levelOffset);
+    document.getElementById("convertOutput").value=r.text;
+    st.textContent=r.note;
+    prog.style.display="none"; result.style.display="block";
+  } catch(e) {
+    prog.style.display="none";
+    st.textContent=isAbortError(e)?"적용을 멈췄어요.":"처리하지 못했어요: "+e.message;
+  } finally {
+    convertAbortController=null;
+    setConvertRunning(false);
+  }
+}
+
+function resetConvert() {
+  document.getElementById("convertInput").value="";
+  document.getElementById("convertOutput").value="";
+  document.getElementById("convertResult").style.display="none";
+  document.getElementById("convertProgress").style.display="none";
+  document.getElementById("convertStatus").textContent="바꿀 글을 입력해 주세요.";
+}
+
+async function copyResult() {
+  const text=document.getElementById("convertOutput").value;
+  await window.geulfit.writeClipboard(text);
+  document.getElementById("convertStatus").textContent="복사했어요.";
+}
+
+async function pasteResult() {
+  const text=document.getElementById("convertOutput").value;
+  const st=document.getElementById("convertStatus");
+  if(!text){st.textContent="넣을 글이 없어요.";return;}
+  st.textContent="원래 앱에 입력 중...";
+  const ok=await window.geulfit.pasteToTarget(text);
+  st.textContent=ok?"원래 자리에 넣었어요.":"자동 입력을 지원하지 않는 환경이에요. 복사 버튼을 이용해 주세요.";
+}
+
+/* ── 대표 문장: 고정 기본 문장이 각 스타일로 어떻게 바뀌는지 카드에 표시 ── */
+const PREVIEW_BASE = "오늘 회의는 예정보다 늦게 끝났지만 결과는 꽤 만족스러웠습니다.";
+const previewPendingIds = new Set();
+
+async function ensurePreviewSentence(p) {
+  if (p.previewSentence || previewPendingIds.has(p.id)) return;
+  previewPendingIds.add(p.id);
+  try {
+    const r = await llmRewrite(PREVIEW_BASE, p);
+    const cur = profiles.find(x => x.id === p.id);
+    if (!cur) return; // 생성 중 삭제됨
+    cur.previewSentence = r.text;
+    saveProfiles();
+    const el = document.getElementById("pv-" + p.id);
+    if (el) el.textContent = r.text;
+  } finally {
+    previewPendingIds.delete(p.id);
+  }
+}
+
+// 프로파일 관리
+function refreshProfileSelect() {
+  const sel=document.getElementById("profileSelect");
+  sel.innerHTML="";
+  if(!profiles.length){sel.innerHTML='<option value="">저장된 스타일이 없어요</option>';return;}
+  profiles.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;sel.appendChild(o);});
+  onConvertProfileChange();
+}
+
+function renderProfileList() {
+  const box=document.getElementById("profileList");
+  const baseLine=document.getElementById("previewBaseLine");
+  if(baseLine){
+    baseLine.textContent=PREVIEW_BASE;
+    baseLine.style.display=profiles.length?"block":"none";
+  }
+  if(!profiles.length){box.innerHTML='<div class="muted" style="padding:20px 0;text-align:center;">아직 저장된 스타일이 없어요.</div>';return;}
+  box.innerHTML="";
+  profiles.forEach(p=>{
+    const card=document.createElement("div"); card.className="pcard";
+    const dateStr=p.savedAt?new Date(p.savedAt).toLocaleString("ko-KR"):"";
+    card.innerHTML=
+      '<div class="pcard-header" onclick="togglePCard(\''+p.id+'\')">'+
+        '<div class="pcard-name">'+esc(p.name)+'</div>'+
+        '<span class="muted" style="font-size:10px;">'+esc(dateStr)+'</span>'+
+        '<button class="pcard-del" onclick="event.stopPropagation();deleteProfile(\''+p.id+'\')" title="삭제">×</button>'+
+      '</div>'+
+      '<div class="pcard-preview"><div class="pcard-preview-label">이렇게 바뀌어요</div><div class="pcard-preview-text" id="pv-'+p.id+'">'+esc(p.previewSentence||"변환 중...")+'</div></div>'+
+      '<div class="pcard-body" id="pb-'+p.id+'">'+
+        '<label style="margin-top:0;">스타일 이름</label>'+
+        '<input type="text" id="pe-name-'+p.id+'" value="'+esc(p.name)+'" />'+
+        '<label>스타일 설명<span class="help" data-tip="[편집]을 누르면 직접 고칠 수 있어요. 고친 내용은 스타일 적용에 그대로 반영돼요.">?</span>'+(p.customSummary?' <span style="color:var(--primary-dark);font-weight:400;">(수정본 사용 중)</span>':'')+'</label>'+
+        '<div class="summary-view" id="pe-view-'+p.id+'">'+renderSummaryHTML(summarize(p))+'</div>'+
+        '<textarea id="pe-sum-'+p.id+'" class="summary" rows="12" style="display:none;">'+esc(summarize(p))+'</textarea>'+
+        '<div class="row">'+
+          '<button class="btn btn-ghost" id="pe-edit-'+p.id+'" onclick="toggleProfileEdit(\''+p.id+'\')">편집</button>'+
+          '<button class="btn btn-ghost" onclick="resetProfileSummary(\''+p.id+'\')" title="수정본을 버리고 자동 분석 결과로 되돌립니다">되돌리기</button>'+
+          '<button class="btn btn-primary" id="pe-save-'+p.id+'" onclick="saveProfileEdit(\''+p.id+'\')">저장</button>'+
+        '</div>'+
+      '</div>';
+    box.appendChild(card);
+  });
+  // 대표 문장이 아직 없는 프로파일은 비동기로 생성
+  profiles.forEach(p=>{ if(!p.previewSentence) ensurePreviewSentence(p); });
+}
+
+function toggleProfileEdit(id) {
+  const ta=document.getElementById("pe-sum-"+id);
+  const view=document.getElementById("pe-view-"+id);
+  const btn=document.getElementById("pe-edit-"+id);
+  if(!ta||!view||!btn) return;
+  const editing=ta.style.display!=="none";
+  if(editing){
+    view.innerHTML=renderSummaryHTML(ta.value);
+    ta.style.display="none"; view.style.display="block"; btn.textContent="편집";
+  } else {
+    ta.style.display="block"; view.style.display="none"; btn.textContent="미리보기";
+  }
+}
+
+function saveProfileEdit(id) {
+  const p=profiles.find(x=>x.id===id);
+  if(!p) return;
+  const name=document.getElementById("pe-name-"+id).value.trim();
+  const sum=document.getElementById("pe-sum-"+id).value;
+  if(name) p.name=name;
+  // 자동 생성본과 다르면 수정본으로 저장, 같으면 수정본 해제
+  const newCustom=(sum.trim() && sum.trim()!==generateSummary(p).trim())?sum.trim():null;
+  const styleChanged=newCustom!==p.customSummary;
+  p.customSummary=newCustom;
+  if(styleChanged) p.previewSentence=null; // 스타일가 바뀌었으니 대표 문장 재생성
+  saveProfiles(); refreshProfileSelect(); renderProfileList();
+  const b=document.getElementById("pb-"+id);
+  if(b) b.style.display="block"; // 저장 후 카드 유지
+  // 저장 확인 액션
+  const btn=document.getElementById("pe-save-"+id);
+  if(btn){
+    btn.textContent="저장했어요";
+    btn.disabled=true;
+    setTimeout(()=>{
+      const b2=document.getElementById("pe-save-"+id);
+      if(b2){b2.textContent="저장";b2.disabled=false;}
+    },1500);
+  }
+}
+
+function resetProfileSummary(id) {
+  const p=profiles.find(x=>x.id===id);
+  if(!p) return;
+  if(p.customSummary) p.previewSentence=null;
+  p.customSummary=null;
+  saveProfiles(); renderProfileList();
+  const b=document.getElementById("pb-"+id);
+  if(b) b.style.display="block";
+}
+
+function togglePCard(id) {
+  const b=document.getElementById("pb-"+id);
+  if(!b) return;
+  const open=b.style.display!=="none" && b.style.display!=="";
+  document.querySelectorAll(".pcard-body").forEach(x=>x.style.display="none");
+  if(!open) b.style.display="block";
+}
+
+function deleteProfile(id) {
+  profiles=profiles.filter(p=>p.id!==id);
+  saveProfiles(); refreshProfileSelect(); renderProfileList();
+}
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]||c));}
+
+// 설정 UI
+function onProviderChange(){syncSettingsUI();}
+function syncSettingsUI(){
+  const prov=document.getElementById("provider").value;
+  const ep=ENDPOINTS[prov];
+  document.getElementById("modelInput").value=(prov==="litellm"?settings.llModel:settings.orModel)||ep.model;
+  document.getElementById("apiKey").value=(prov==="litellm"?settings.llKey:settings.orKey)||"";
+  document.getElementById("apiKey").placeholder=prov==="litellm"?"sk-...":"sk-or-...";
+}
+function saveSettingsUI(){
+  const prov=document.getElementById("provider").value;
+  const model=document.getElementById("modelInput").value.trim();
+  const key=document.getElementById("apiKey").value;
+  settings.provider=prov;
+  if(prov==="litellm"){settings.llKey=key;settings.llModel=model||ENDPOINTS.litellm.model;}
+  else{settings.orKey=key;settings.orModel=model||ENDPOINTS.openrouter.model;}
+  saveSettings();
+  document.getElementById("settingsStatus").textContent="설정을 저장했어요.";
+}
+
+async function validateLLMSettings(){
+  const status=document.getElementById("settingsStatus");
+  const prov=document.getElementById("provider").value;
+  const model=document.getElementById("modelInput").value.trim();
+  const key=document.getElementById("apiKey").value.trim();
+  const ep=ENDPOINTS[prov];
+  if(!ep){status.textContent="LLM 제공자를 확인하세요.";return;}
+  if(!model){status.textContent="모델명을 입력하세요.";return;}
+  if(!key){status.textContent="API key를 입력하세요.";return;}
+
+  status.textContent="연결을 확인하고 있어요.";
+  try {
+    const res=await fetch(ep.url,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+      body:JSON.stringify({
+        model,
+        temperature:0,
+        max_tokens:8,
+        messages:[{role:"user",content:"Reply with OK."}]
+      })
+    });
+    if(!res.ok){
+      const body=await res.text();
+      status.textContent="연결에 실패했어요 ("+res.status+"): "+body.slice(0,160);
+      return;
+    }
+    const json=await res.json();
+    const answer=json.choices?.[0]?.message?.content || "";
+    status.textContent="연결됐어요: "+(answer.trim()||"응답을 확인했어요");
+  } catch(e) {
+    status.textContent="연결을 확인하지 못했어요: "+e.message;
+  }
+}
+
+/* ─────────────────────────────
+   초기화
+   ───────────────────────────── */
+(function init(){
+  if(settings.provider) document.getElementById("provider").value=settings.provider;
+  syncSettingsUI();
+  refreshProfileSelect();
+  renderLearningSources();
+  loadPersistentStore();
+})();
+</script>
+</body>
+</html>
