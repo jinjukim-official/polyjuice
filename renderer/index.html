@@ -60,6 +60,7 @@ html, body { height: 100%; overflow: hidden; background: transparent; font-famil
 
 /* 펼침 상태: 메인 패널 */
 #main-panel {
+  position: relative;
   flex: 1; display: flex; flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--line);
@@ -67,6 +68,12 @@ html, body { height: 100%; overflow: hidden; background: transparent; font-famil
   /* 다른 창과 구분되는 은은한 그림자: X0 Y4 Blur6 Spread0, 15% */
   box-shadow: 0 4px 6px 0 rgba(0,0,0,0.15);
   overflow: hidden;
+}
+
+/* 높이 리사이즈 핸들 — 패널 하단 경계에 걸쳐 있는 투명 드래그 영역 */
+#resize-handle {
+  position: absolute; left: 0; right: 0; bottom: -6px; height: 12px;
+  cursor: ns-resize; -webkit-app-region: no-drag; z-index: 20;
 }
 
 /* 타이틀바 (드래그 가능) — 플랫 파스텔 */
@@ -347,6 +354,8 @@ txt, md, html, pdf, docx, hwp, hwpx, 이미지 파일과 URL을 함께 넣을 �
       <div class="muted" style="margin-top:8px;">API key는 이 PC에만 저장돼요.</div>
       <div id="settingsStatus" class="status"></div>
     </div>
+
+    <div id="resize-handle" title="드래그해서 높이 조절"></div>
   </div>
 </div>
 
@@ -457,6 +466,30 @@ window.geulfit.onCollapseState((collapsed) => {
   // 접힘 상태에서는 포스트잇이 화면 오른쪽 가장자리에 붙도록 오른쪽 여백 제거
   document.getElementById("shell").style.padding = collapsed ? "8px 0 8px 8px" : "8px";
 });
+
+/* ─────────────────────────────
+   하단 핸들 드래그로 창 높이 조절
+   ───────────────────────────── */
+(function initResizeHandle() {
+  const handle = document.getElementById("resize-handle");
+  if (!handle) return;
+  let resizing = false;
+  let lastScreenY = 0;
+  handle.addEventListener("mousedown", (e) => {
+    resizing = true;
+    lastScreenY = e.screenY;
+    e.preventDefault();
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!resizing) return;
+    const deltaY = e.screenY - lastScreenY;
+    if (deltaY !== 0) {
+      lastScreenY = e.screenY;
+      window.geulfit.resizeWindow(deltaY);
+    }
+  });
+  window.addEventListener("mouseup", () => { resizing = false; });
+})();
 
 /* ─────────────────────────────
    외부 앱에서 캡처된 텍스트 수신
@@ -1687,17 +1720,22 @@ async function pasteResult() {
 }
 
 /* ── 대표 문장: 고정 기본 문장이 각 스타일로 어떻게 바뀌는지 카드에 표시 ── */
-const PREVIEW_BASE = "오늘 회의는 예정보다 늦게 끝났지만 결과는 꽤 만족스러웠습니다.";
+const PREVIEW_BASE = "가장 어두운 순간에도 행복은 찾아낼 수 있다. 단, 빛을 켜는 것을 잊지 않는다면.";
 const previewPendingIds = new Set();
 
+function previewIsStale(p) {
+  return !p.previewSentence || p.previewBase !== PREVIEW_BASE;
+}
+
 async function ensurePreviewSentence(p) {
-  if (p.previewSentence || previewPendingIds.has(p.id)) return;
+  if (!previewIsStale(p) || previewPendingIds.has(p.id)) return;
   previewPendingIds.add(p.id);
   try {
     const r = await llmRewrite(PREVIEW_BASE, p);
     const cur = profiles.find(x => x.id === p.id);
     if (!cur) return; // 생성 중 삭제됨
     cur.previewSentence = r.text;
+    cur.previewBase = PREVIEW_BASE;
     saveProfiles();
     const el = document.getElementById("pv-" + p.id);
     if (el) el.textContent = r.text;
@@ -1733,7 +1771,7 @@ function renderProfileList() {
         '<span class="muted" style="font-size:10px;">'+esc(dateStr)+'</span>'+
         '<button class="pcard-del" onclick="event.stopPropagation();deleteProfile(\''+p.id+'\')" title="삭제">×</button>'+
       '</div>'+
-      '<div class="pcard-preview"><div class="pcard-preview-label">이렇게 바뀌어요</div><div class="pcard-preview-text" id="pv-'+p.id+'">'+esc(p.previewSentence||"변환 중...")+'</div></div>'+
+      '<div class="pcard-preview"><div class="pcard-preview-label">이렇게 바뀌어요</div><div class="pcard-preview-text" id="pv-'+p.id+'">'+esc(previewIsStale(p)?"변환 중...":p.previewSentence)+'</div></div>'+
       '<div class="pcard-body" id="pb-'+p.id+'">'+
         '<label style="margin-top:0;">스타일 이름</label>'+
         '<input type="text" id="pe-name-'+p.id+'" value="'+esc(p.name)+'" />'+
@@ -1748,8 +1786,8 @@ function renderProfileList() {
       '</div>';
     box.appendChild(card);
   });
-  // 대표 문장이 아직 없는 프로파일은 비동기로 생성
-  profiles.forEach(p=>{ if(!p.previewSentence) ensurePreviewSentence(p); });
+  // 대표 문장이 없거나 기본 문장이 바뀐 프로파일은 비동기로 재생성
+  profiles.forEach(p=>{ if(previewIsStale(p)) ensurePreviewSentence(p); });
 }
 
 function toggleProfileEdit(id) {

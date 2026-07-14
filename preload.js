@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld("geulfit", {
   // 윈도우 드래그
   dragWindow: (deltaX, deltaY) => ipcRenderer.send("drag-window", { deltaX, deltaY }),
 
+  // 윈도우 높이 리사이즈 (하단 핸들 드래그)
+  resizeWindow: (deltaY) => ipcRenderer.send("resize-window", deltaY),
+
   // 클립보드
   writeClipboard: (text) => ipcRenderer.invoke("write-clipboard", text),
   readClipboard: () => ipcRenderer.invoke("read-clipboard"),

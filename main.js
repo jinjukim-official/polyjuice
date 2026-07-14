@@ -59,7 +59,7 @@ function createWindow() {
     frame: false,
     transparent: true,
     alwaysOnTop: true,
-    resizable: false,
+    resizable: true,
     skipTaskbar: false,
     show: false,
     webPreferences: {
@@ -68,6 +68,9 @@ function createWindow() {
       nodeIntegration: false
     }
   });
+  // 너비는 고정(min=max), 높이만 화면의 50%~100% 사이에서 조정 가능
+  mainWindow.setMinimumSize(PANEL_WIDTH, Math.round(screenH * 0.5));
+  mainWindow.setMaximumSize(PANEL_WIDTH, screenH);
 
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
 
@@ -93,7 +96,7 @@ function toggleCollapse() {
   const { width: screenW, height: screenH } = display.workAreaSize;
 
   if (isCollapsed) {
-    // 펼치기: 접기 전 크기·위치로 복원
+    // 펼치기: 접기 전 크기·위치로 복원, 높이 리사이즈 재허용
     const panelH = Math.round(screenH * PANEL_HEIGHT_RATIO);
     const b = expandedBounds || {
       x: screenW - PANEL_WIDTH - 12,
@@ -101,11 +104,17 @@ function toggleCollapse() {
       width: PANEL_WIDTH,
       height: panelH
     };
+    mainWindow.setMinimumSize(PANEL_WIDTH, Math.round(screenH * 0.5));
+    mainWindow.setMaximumSize(PANEL_WIDTH, screenH);
+    mainWindow.setResizable(true);
     mainWindow.setBounds(b);
     isCollapsed = false;
   } else {
-    // 접기: 화면 오른쪽 가장자리의 미니 포스트잇으로
+    // 접기: 화면 오른쪽 가장자리의 미니 포스트잇으로, 크기 고정
     expandedBounds = mainWindow.getBounds();
+    mainWindow.setResizable(false);
+    mainWindow.setMinimumSize(COLLAPSED_W, COLLAPSED_H);
+    mainWindow.setMaximumSize(COLLAPSED_W, COLLAPSED_H);
     mainWindow.setBounds({
       x: screenW - COLLAPSED_W,
       y: expandedBounds.y + Math.round(expandedBounds.height / 3),
@@ -129,6 +138,9 @@ function showMainWindow() {
       width: PANEL_WIDTH,
       height: panelH
     };
+    mainWindow.setMinimumSize(PANEL_WIDTH, Math.round(screenH * 0.5));
+    mainWindow.setMaximumSize(PANEL_WIDTH, screenH);
+    mainWindow.setResizable(true);
     mainWindow.setBounds(keepBoundsOnScreen(b));
     isCollapsed = false;
     mainWindow.webContents.send("collapse-state", false);
@@ -143,8 +155,9 @@ function showMainWindow() {
 function keepBoundsOnScreen(bounds) {
   const display = screen.getDisplayMatching(bounds);
   const area = display.workArea;
+  const minHeight = Math.round(area.height * 0.5);
   const width = Math.min(bounds.width || PANEL_WIDTH, area.width);
-  const height = Math.min(bounds.height || Math.round(area.height * PANEL_HEIGHT_RATIO), area.height);
+  const height = Math.min(Math.max(bounds.height || Math.round(area.height * PANEL_HEIGHT_RATIO), minHeight), area.height);
   return {
     x: Math.min(Math.max(bounds.x, area.x), area.x + area.width - width),
     y: Math.min(Math.max(bounds.y, area.y), area.y + area.height - height),
@@ -263,6 +276,13 @@ ipcMain.on("drag-window", (e, { deltaX, deltaY }) => {
     width: bounds.width,
     height: bounds.height
   });
+});
+
+// 하단 핸들 드래그로 높이 조절 (투명 프레임리스 창은 OS 기본 엣지 리사이즈가 동작하지 않아 직접 구현)
+ipcMain.on("resize-window", (e, deltaY) => {
+  if (!mainWindow || mainWindow.isDestroyed() || isCollapsed) return;
+  const bounds = mainWindow.getBounds();
+  mainWindow.setBounds(keepBoundsOnScreen({ ...bounds, height: bounds.height + deltaY }));
 });
 
 // 클립보드에 텍스트 쓰기 (변환 결과 복사)
