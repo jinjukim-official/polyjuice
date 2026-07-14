@@ -1,6 +1,6 @@
 {
   "name": "polyjuice",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "스타일 에이전트 — 어떤 앱에서든 글의 스타일을 바꿔주는 플로팅 도우미",
   "main": "main.js",
   "scripts": {
